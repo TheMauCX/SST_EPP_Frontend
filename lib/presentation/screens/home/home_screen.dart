@@ -1,62 +1,193 @@
+// lib/presentation/screens/home/home_screen.dart
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../../core/constants/app_colors.dart';
 import '../../providers/auth_provider.dart';
+import '../../../core/constants/app_colors.dart';
 
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({Key? key}) : super(key: key);
-  
+  const HomeScreen({super.key});
+
   @override
   Widget build(BuildContext context) {
     final authProvider = context.watch<AuthProvider>();
     final user = authProvider.currentUser;
-    
+
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-        elevation: 0,
-        title: const Text('Safety Digital Suite'),
+        title: const Text('Sistema de Gestión de EPPs'),
         actions: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.notifications_outlined),
-                  onPressed: () {},
-                ),
-                const SizedBox(width: 16),
-                CircleAvatar(
-                  backgroundColor: AppColors.primaryLight,
-                  child: Text(
-                    user?.nombreUsuario.substring(0, 2).toUpperCase() ?? 'U',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+          IconButton(
+            icon: const Icon(Icons.notifications_outlined),
+            onPressed: () {
+              // TODO: Implementar notificaciones
+            },
           ),
         ],
       ),
-      drawer: _buildDrawer(context, authProvider),
-      body: Padding(
-        padding: const EdgeInsets.all(24),
+      drawer: Drawer(
+        child: ListView(
+          padding: EdgeInsets.zero,
+          children: [
+            UserAccountsDrawerHeader(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    AppColors.primary,
+                    AppColors.primary.withOpacity(0.7),
+                  ],
+                ),
+              ),
+              accountName: Text(
+                user?.nombreUsuario ?? 'Usuario',
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              accountEmail: Text(
+                user?.email ?? '',
+                style: const TextStyle(fontSize: 14),
+              ),
+              currentAccountPicture: CircleAvatar(
+                backgroundColor: Colors.white,
+                child: Text(
+                  user?.nombreUsuario.substring(0, 1).toUpperCase() ?? 'U',
+                  style: TextStyle(
+                    fontSize: 32,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.primary,
+                  ),
+                ),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.home),
+              title: const Text('Inicio'),
+              onTap: () {
+                Navigator.pop(context);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.inventory_2),
+              title: const Text('Inventario Central'),
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.pushNamed(context, '/inventario');
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.business),
+              title: const Text('Áreas'),
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.pushNamed(context, '/areas');
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.people),
+              title: const Text('Personal'),
+              onTap: () {
+                Navigator.pop(context);
+                // TODO: Navegar a personal
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Módulo en desarrollo'),
+                  ),
+                );
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.assignment_turned_in),
+              title: const Text('Entregas'),
+              onTap: () {
+                Navigator.pop(context);
+                // TODO: Navegar a entregas
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Módulo en desarrollo'),
+                  ),
+                );
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.assessment),
+              title: const Text('Reportes'),
+              onTap: () {
+                Navigator.pop(context);
+                // TODO: Navegar a reportes
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Módulo en desarrollo'),
+                  ),
+                );
+              },
+            ),
+            const Divider(),
+            ListTile(
+              leading: const Icon(Icons.settings),
+              title: const Text('Configuración'),
+              onTap: () {
+                Navigator.pop(context);
+                // TODO: Navegar a configuración
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.logout, color: AppColors.error),
+              title: const Text(
+                'Cerrar Sesión',
+                style: TextStyle(color: AppColors.error),
+              ),
+              onTap: () async {
+                final confirm = await showDialog<bool>(
+                  context: context,
+                  builder: (context) => AlertDialog(
+                    title: const Text('Cerrar Sesión'),
+                    content:
+                        const Text('¿Estás seguro de que deseas cerrar sesión?'),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(context, false),
+                        child: const Text('Cancelar'),
+                      ),
+                      ElevatedButton(
+                        onPressed: () => Navigator.pop(context, true),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.error,
+                          foregroundColor: Colors.white,
+                        ),
+                        child: const Text('Cerrar Sesión'),
+                      ),
+                    ],
+                  ),
+                );
+
+                if (confirm == true && context.mounted) {
+                  await authProvider.logout();
+                  if (context.mounted) {
+                    Navigator.pushReplacementNamed(context, '/login');
+                  }
+                }
+              },
+            ),
+          ],
+        ),
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // User info card
+            // Tarjeta de bienvenida
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
                 gradient: LinearGradient(
-                  colors: [AppColors.primary, AppColors.primaryDark],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
+                  colors: [
+                    AppColors.primary,
+                    AppColors.primary.withOpacity(0.7),
+                  ],
                 ),
                 borderRadius: BorderRadius.circular(16),
               ),
@@ -64,228 +195,312 @@ class HomeScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    user?.nombreUsuario ?? 'Usuario',
+                    '¡Hola, ${user?.nombreUsuario ?? "Usuario"}!',
                     style: const TextStyle(
-                      color: Colors.white,
                       fontSize: 28,
                       fontWeight: FontWeight.bold,
+                      color: Colors.white,
                     ),
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    user?.primaryRole ?? 'Rol no asignado',
-                    style: const TextStyle(
-                      color: Colors.white70,
+                    user?.roles.first ?? 'Sin rol asignado',
+                    style: TextStyle(
                       fontSize: 16,
+                      color: Colors.white.withOpacity(0.9),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Sistema de Seguridad y Salud en el Trabajo',
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: Colors.white.withOpacity(0.8),
                     ),
                   ),
                 ],
               ),
             ),
-            
-            const SizedBox(height: 32),
-            
-            Text(
-              'Dashboard',
-              style: Theme.of(context).textTheme.displayMedium,
-            ),
-            
+
             const SizedBox(height: 24),
-            
-            // Dashboard cards (placeholder)
-            Expanded(
-              child: GridView.count(
-                crossAxisCount: MediaQuery.of(context).size.width > 768 ? 4 : 2,
-                crossAxisSpacing: 16,
-                mainAxisSpacing: 16,
-                children: [
-                  _buildDashboardCard(
-                    context,
-                    title: '1,248',
-                    subtitle: 'Stock Central',
-                    icon: Icons.inventory_2_outlined,
-                    color: Colors.blue,
-                  ),
-                  _buildDashboardCard(
-                    context,
-                    title: '847',
-                    subtitle: 'EPPs Delivered',
-                    icon: Icons.check_circle_outline,
-                    color: Colors.green,
-                  ),
-                  _buildDashboardCard(
-                    context,
-                    title: '15',
-                    subtitle: 'Pending Requests',
-                    icon: Icons.pending_actions_outlined,
-                    color: Colors.orange,
-                  ),
-                  _buildDashboardCard(
-                    context,
-                    title: '8',
-                    subtitle: 'Active Areas',
-                    icon: Icons.people_outline,
-                    color: Colors.purple,
-                  ),
-                ],
+
+            // Estadísticas rápidas
+            const Text(
+              'Resumen General',
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
               ),
+            ),
+            const SizedBox(height: 16),
+
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final crossAxisCount = constraints.maxWidth > 1200
+                    ? 4
+                    : constraints.maxWidth > 800
+                        ? 3
+                        : constraints.maxWidth > 600
+                            ? 2
+                            : 1;
+
+                return GridView.count(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  crossAxisCount: crossAxisCount,
+                  crossAxisSpacing: 16,
+                  mainAxisSpacing: 16,
+                  childAspectRatio: 1.5,
+                  children: [
+                    _DashboardCard(
+                      icon: Icons.inventory_2,
+                      title: 'Inventario',
+                      value: '---',
+                      subtitle: 'Total de EPPs',
+                      color: AppColors.primary,
+                      onTap: () {
+                        Navigator.pushNamed(context, '/inventario');
+                      },
+                    ),
+                    _DashboardCard(
+                      icon: Icons.business,
+                      title: 'Áreas',
+                      value: '---',
+                      subtitle: 'Áreas activas',
+                      color: AppColors.info,
+                      onTap: () {
+                        Navigator.pushNamed(context, '/areas');
+                      },
+                    ),
+                    _DashboardCard(
+                      icon: Icons.people,
+                      title: 'Personal',
+                      value: '---',
+                      subtitle: 'Trabajadores',
+                      color: AppColors.success,
+                      onTap: () {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Módulo en desarrollo'),
+                          ),
+                        );
+                      },
+                    ),
+                    _DashboardCard(
+                      icon: Icons.assignment_turned_in,
+                      title: 'Entregas',
+                      value: '---',
+                      subtitle: 'Este mes',
+                      color: AppColors.warning,
+                      onTap: () {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Módulo en desarrollo'),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                );
+              },
+            ),
+
+            const SizedBox(height: 32),
+
+            // Accesos rápidos
+            const Text(
+              'Accesos Rápidos',
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: [
+                _QuickAccessButton(
+                  icon: Icons.add_box,
+                  label: 'Registrar EPP',
+                  color: AppColors.primary,
+                  onTap: () {
+                    Navigator.pushNamed(context, '/registrar-epp');
+                  },
+                ),
+                _QuickAccessButton(
+                  icon: Icons.business,
+                  label: 'Ver Áreas',
+                  color: AppColors.info,
+                  onTap: () {
+                    Navigator.pushNamed(context, '/areas');
+                  },
+                ),
+                _QuickAccessButton(
+                  icon: Icons.inventory_2,
+                  label: 'Inventario',
+                  color: AppColors.success,
+                  onTap: () {
+                    Navigator.pushNamed(context, '/inventario');
+                  },
+                ),
+                _QuickAccessButton(
+                  icon: Icons.assessment,
+                  label: 'Reportes',
+                  color: AppColors.warning,
+                  onTap: () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Módulo en desarrollo'),
+                      ),
+                    );
+                  },
+                ),
+              ],
             ),
           ],
         ),
       ),
     );
   }
-  
-  Widget _buildDashboardCard(
-    BuildContext context, {
-    required String title,
-    required String subtitle,
-    required IconData icon,
-    required Color color,
-  }) {
+}
+
+class _DashboardCard extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String value;
+  final String subtitle;
+  final Color color;
+  final VoidCallback? onTap;
+
+  const _DashboardCard({
+    required this.icon,
+    required this.title,
+    required this.value,
+    required this.subtitle,
+    required this.color,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
     return Card(
       elevation: 2,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: color.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: color.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      icon,
+                      color: color,
+                      size: 24,
+                    ),
+                  ),
+                  if (onTap != null)
+                    Icon(
+                      Icons.arrow_forward_ios,
+                      size: 16,
+                      color: Colors.grey[400],
+                    ),
+                ],
               ),
-              child: Icon(icon, size: 32, color: color),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              title,
-              style: const TextStyle(
-                fontSize: 32,
-                fontWeight: FontWeight.bold,
+              const Spacer(),
+              Text(
+                value,
+                style: TextStyle(
+                  fontSize: 28,
+                  fontWeight: FontWeight.bold,
+                  color: color,
+                ),
               ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              subtitle,
-              style: Theme.of(context).textTheme.bodyMedium,
-              textAlign: TextAlign.center,
-            ),
-          ],
+              const SizedBox(height: 4),
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              Text(
+                subtitle,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Colors.grey[600],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
-  
-  Widget _buildDrawer(BuildContext context, AuthProvider authProvider) {
-    return Drawer(
-      child: Column(
-        children: [
-          DrawerHeader(
-            decoration: const BoxDecoration(
-              color: AppColors.primary,
+}
+
+class _QuickAccessButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _QuickAccessButton({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        width: 140,
+        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
+        decoration: BoxDecoration(
+          color: color.withOpacity(0.1),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: color.withOpacity(0.3),
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              color: color,
+              size: 32,
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                CircleAvatar(
-                  radius: 32,
-                  backgroundColor: Colors.white,
-                  child: Text(
-                    authProvider.currentUser?.nombreUsuario
-                        .substring(0, 2)
-                        .toUpperCase() ?? 'U',
-                    style: const TextStyle(
-                      color: AppColors.primary,
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  authProvider.currentUser?.nombreUsuario ?? 'Usuario',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                Text(
-                  authProvider.currentUser?.email ?? '',
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 14,
-                  ),
-                ),
-              ],
+            const SizedBox(height: 8),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: Colors.grey[800],
+              ),
             ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.home_outlined),
-            title: const Text('Inicio'),
-            onTap: () {
-              Navigator.pop(context);
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.inventory_2_outlined),
-            title: const Text('Inventory'),
-            onTap: () {
-              Navigator.pop(context);
-              Navigator.pushNamed(context, '/inventario');
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.people_outline),
-            title: const Text('Personal'),
-            onTap: () {
-              // TODO: Navigate to personal
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.assignment_outlined),
-            title: const Text('Inspections'),
-            onTap: () {
-              // TODO: Navigate to inspections
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.bar_chart_outlined),
-            title: const Text('Reports'),
-            onTap: () {
-              // TODO: Navigate to reports
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.settings_outlined),
-            title: const Text('Settings'),
-            onTap: () {
-              // TODO: Navigate to settings
-            },
-          ),
-          const Spacer(),
-          const Divider(),
-          ListTile(
-            leading: const Icon(Icons.logout, color: AppColors.error),
-            title: const Text(
-              'Log Out',
-              style: TextStyle(color: AppColors.error),
-            ),
-            onTap: () async {
-              await authProvider.logout();
-              if (context.mounted) {
-                Navigator.of(context).pushReplacementNamed('/login');
-              }
-            },
-          ),
-          const SizedBox(height: 16),
-        ],
+          ],
+        ),
       ),
     );
   }

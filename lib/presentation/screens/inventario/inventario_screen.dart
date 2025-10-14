@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../providers/inventario_provider.dart';
-import 'registrar_inventario_screen.dart';
 
 enum FiltroInventario {
   todos,
@@ -54,21 +53,6 @@ class _InventarioScreenState extends State<InventarioScreen> {
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
         actions: [
-          // Botón para agregar desde catálogo existente
-          IconButton(
-            icon: const Icon(Icons.add_box_outlined),
-            tooltip: 'Agregar desde Catálogo',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => const RegistrarInventarioScreen(),
-                ),
-              ).then((_) {
-                _cargarInventario();
-              });
-            },
-          ),
           PopupMenuButton<FiltroInventario>(
             icon: const Icon(Icons.filter_list),
             tooltip: 'Filtrar',
@@ -118,6 +102,7 @@ class _InventarioScreenState extends State<InventarioScreen> {
           ),
         ],
       ),
+      // DOS BOTONES FLOTANTES (sin el "+")
       floatingActionButton: Column(
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
@@ -232,10 +217,13 @@ class _InventarioScreenState extends State<InventarioScreen> {
                           color: AppColors.error,
                         ),
                         const SizedBox(height: 16),
-                        Text(
-                          provider.errorMessage!,
-                          style: const TextStyle(color: AppColors.error),
-                          textAlign: TextAlign.center,
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 32),
+                          child: Text(
+                            provider.errorMessage!,
+                            style: const TextStyle(color: AppColors.error),
+                            textAlign: TextAlign.center,
+                          ),
                         ),
                         const SizedBox(height: 16),
                         ElevatedButton(
@@ -266,10 +254,13 @@ class _InventarioScreenState extends State<InventarioScreen> {
                           ),
                         ),
                         const SizedBox(height: 8),
-                        Text(
-                          'Presiona el botón + para agregar EPPs al inventario',
-                          style: TextStyle(color: Colors.grey[500]),
-                          textAlign: TextAlign.center,
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 32),
+                          child: Text(
+                            'Usa los botones de abajo para agregar EPPs al inventario',
+                            style: TextStyle(color: Colors.grey[500]),
+                            textAlign: TextAlign.center,
+                          ),
                         ),
                       ],
                     ),

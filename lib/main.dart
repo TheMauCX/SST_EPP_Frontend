@@ -1,71 +1,129 @@
+// lib/main.dart
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:sst_epp_web/presentation/screens/inventario/registrar_inventario_screen.dart';
+
+// Core
 import 'core/theme/app_theme.dart';
+
+// Data layer
 import 'data/services/api_service.dart';
 import 'data/repositories/auth_repository.dart';
 import 'data/repositories/inventario_repository.dart';
+import 'data/repositories/areas_repository.dart';
+
+// Providers
 import 'presentation/providers/auth_provider.dart';
 import 'presentation/providers/inventario_provider.dart';
+import 'presentation/providers/areas_provider.dart';
+
+// Screens
 import 'presentation/screens/auth/login_screen.dart';
 import 'presentation/screens/auth/forgot_password_screen.dart';
 import 'presentation/screens/home/home_screen.dart';
 import 'presentation/screens/inventario/inventario_screen.dart';
-import 'presentation/screens/inventario/registrar_inventario_screen.dart';
 import 'presentation/screens/inventario/registrar_epp_screen.dart';
+import 'presentation/screens/areas/areas_screen.dart';
+import 'presentation/screens/areas/area_detalle_screen.dart';
 
 void main() {
   runApp(const MyApp());
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({Key? key}) : super(key: key);
+  const MyApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     // Inicializar servicios
     final apiService = ApiService();
+
+    // Inicializar repositorios
     final authRepository = AuthRepository(apiService);
     final inventarioRepository = InventarioRepository(apiService);
+    final areasRepository = AreasRepository(apiService);
 
     return MultiProvider(
       providers: [
+        // Auth Provider
         ChangeNotifierProvider(
           create: (_) => AuthProvider(authRepository),
         ),
+        // Inventario Provider
         ChangeNotifierProvider(
           create: (_) => InventarioProvider(inventarioRepository),
         ),
+        // Areas Provider
+        ChangeNotifierProvider(
+          create: (_) => AreasProvider(areasRepository),
+        ),
       ],
       child: MaterialApp(
-        title: 'Safety Digital Suite',
+        title: 'Sistema de Gestión de EPPs',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.lightTheme,
         initialRoute: '/',
-        routes: {
-          '/': (context) => const AuthWrapper(),
-          '/login': (context) => const LoginScreen(),
-          '/forgot-password': (context) => const ForgotPasswordScreen(),
-          '/home': (context) => const HomeScreen(),
-          '/inventario': (context) => InventarioScreen(),
-          '/registrar-inventario': (context) => RegistrarInventarioScreen(),
-          '/registrar-epp': (context) => RegistrarEppScreen(),
+        onGenerateRoute: (settings) {
+          switch (settings.name) {
+            case '/':
+              return MaterialPageRoute(
+                builder: (context) => const AuthWrapper(),
+              );
+            case '/login':
+              return MaterialPageRoute(
+                builder: (context) => const LoginScreen(),
+              );
+            case '/forgot-password':
+              return MaterialPageRoute(
+                builder: (context) => const ForgotPasswordScreen(),
+              );
+            case '/home':
+              return MaterialPageRoute(
+                builder: (context) => const HomeScreen(),
+              );
+            case '/inventario':
+              return MaterialPageRoute(
+                builder: (context) => const InventarioScreen(),
+              );
+            case '/registrar-epp':
+              return MaterialPageRoute(
+                builder: (context) => const RegistrarEppScreen(),
+              );
+            case '/areas':
+              return MaterialPageRoute(
+                builder: (context) => const AreasScreen(),
+              );
+              case '/registrar-inventario':
+              return MaterialPageRoute(
+                builder: (context) => const RegistrarInventarioScreen(),
+              );
+            case '/area-detalle':
+              final areaId = settings.arguments as int;
+              return MaterialPageRoute(
+                builder: (context) => AreaDetalleScreen(areaId: areaId),
+              );
+            default:
+              return MaterialPageRoute(
+                builder: (context) => const LoginScreen(),
+              );
+          }
         },
       ),
     );
   }
 }
 
-// Wrapper para verificar autenticación inicial
+// Auth Wrapper - Decide si mostrar login o home según el estado de autenticación
 class AuthWrapper extends StatelessWidget {
-  const AuthWrapper({Key? key}) : super(key: key);
+  const AuthWrapper({super.key});
 
   @override
   Widget build(BuildContext context) {
     return Consumer<AuthProvider>(
       builder: (context, authProvider, _) {
-        // Mostrar loading mientras se verifica el estado
-        if (authProvider.status == AuthStatus.initial ||
-            authProvider.status == AuthStatus.loading) {
+        // Si está cargando, mostrar splash
+        if (authProvider.status == AuthStatus.initial) {
           return const Scaffold(
             body: Center(
               child: CircularProgressIndicator(),
@@ -73,12 +131,12 @@ class AuthWrapper extends StatelessWidget {
           );
         }
 
-        // Si está autenticado, ir al home
+        // Si está autenticado, mostrar home
         if (authProvider.isAuthenticated) {
           return const HomeScreen();
         }
 
-        // Si no está autenticado, ir al login
+        // Si no está autenticado, mostrar login
         return const LoginScreen();
       },
     );
