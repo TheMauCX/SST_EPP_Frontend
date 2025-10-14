@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/constants/app_colors.dart';
+
 import '../../providers/inventario_provider.dart';
+import 'actualizar_inventario_screen.dart';
 
 enum FiltroInventario {
   todos,
@@ -30,7 +32,6 @@ class _InventarioScreenState extends State<InventarioScreen> {
   
   void _cargarInventario() {
     final provider = context.read<InventarioProvider>();
-    provider.cargarCatalogos(); // Necesario para mostrar nombres
     
     switch (_filtroActual) {
       case FiltroInventario.todos:
@@ -102,11 +103,9 @@ class _InventarioScreenState extends State<InventarioScreen> {
           ),
         ],
       ),
-      // DOS BOTONES FLOTANTES (sin el "+")
       floatingActionButton: Column(
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
-          // Botón 1: Agregar EPP al Catálogo (solo admins)
           FloatingActionButton.extended(
             heroTag: 'btn_catalogo',
             onPressed: () {
@@ -119,7 +118,6 @@ class _InventarioScreenState extends State<InventarioScreen> {
             backgroundColor: AppColors.info,
           ),
           const SizedBox(height: 16),
-          // Botón 2: Agregar al Inventario desde catálogo existente
           FloatingActionButton.extended(
             heroTag: 'btn_inventario',
             onPressed: () {
@@ -135,7 +133,6 @@ class _InventarioScreenState extends State<InventarioScreen> {
       ),
       body: Column(
         children: [
-          // Barra de búsqueda y filtro actual
           Container(
             padding: const EdgeInsets.all(16),
             color: Colors.white,
@@ -198,7 +195,6 @@ class _InventarioScreenState extends State<InventarioScreen> {
             ),
           ),
           
-          // Lista de inventario
           Expanded(
             child: Consumer<InventarioProvider>(
               builder: (context, provider, _) {
@@ -267,12 +263,11 @@ class _InventarioScreenState extends State<InventarioScreen> {
                   );
                 }
                 
-                // Filtrar inventario por búsqueda
                 final inventarioFiltrado = _searchQuery.isEmpty
                     ? provider.inventario
                     : provider.inventario.where((item) {
-                        final nombre = item.nombreEpp?.toLowerCase() ?? '';
-                        final codigo = item.codigoIdentificacion?.toLowerCase() ?? '';
+                        final nombre = item.eppNombre?.toLowerCase() ?? '';
+                        final codigo = item.eppCodigoIdentificacion?.toLowerCase() ?? '';
                         return nombre.contains(_searchQuery) || 
                                codigo.contains(_searchQuery);
                       }).toList();
@@ -304,7 +299,6 @@ class _InventarioScreenState extends State<InventarioScreen> {
                           padding: const EdgeInsets.all(16),
                           child: Row(
                             children: [
-                              // Icono del EPP
                               Container(
                                 width: 60,
                                 height: 60,
@@ -321,13 +315,12 @@ class _InventarioScreenState extends State<InventarioScreen> {
                               
                               const SizedBox(width: 16),
                               
-                              // Información del EPP
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      item.nombreEpp ?? 'Sin nombre',
+                                      item.eppNombre ?? 'Sin nombre',
                                       style: const TextStyle(
                                         fontSize: 16,
                                         fontWeight: FontWeight.bold,
@@ -335,32 +328,22 @@ class _InventarioScreenState extends State<InventarioScreen> {
                                     ),
                                     const SizedBox(height: 4),
                                     Text(
-                                      'Código: ${item.codigoIdentificacion ?? 'N/A'}',
+                                      'Código: ${item.eppCodigoIdentificacion ?? 'N/A'}',
                                       style: TextStyle(
                                         fontSize: 14,
                                         color: Colors.grey[600],
                                       ),
                                     ),
-                                    if (item.tipoUso != null) ...[
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        'Tipo: ${item.tipoUso}',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: Colors.grey[600],
-                                        ),
-                                      ),
-                                    ],
                                     const SizedBox(height: 8),
                                     Row(
                                       children: [
                                         _buildInfoChip(
-                                          'Stock: ${item.cantidadDisponible}',
+                                          'Stock: ${item.cantidadActual}',
                                           _getStockColor(item),
                                         ),
                                         const SizedBox(width: 8),
                                         _buildInfoChip(
-                                          'Mín: ${item.stockMinimo}',
+                                          'Mín: ${item.cantidadMinima}',
                                           Colors.grey,
                                         ),
                                       ],
@@ -369,7 +352,28 @@ class _InventarioScreenState extends State<InventarioScreen> {
                                 ),
                               ),
                               
-                              // Estado
+                              IconButton(
+                                icon: const Icon(Icons.edit),
+                                color: AppColors.primary,
+                                tooltip: 'Editar inventario',
+                                onPressed: () async {
+                                  final result = await Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (context) => ActualizarInventarioScreen(
+                                        inventario: item,
+                                      ),
+                                    ),
+                                  );
+                                  
+                                  if (result == true) {
+                                    _cargarInventario();
+                                  }
+                                },
+                              ),
+                              
+                              const SizedBox(width: 8),
+                              
                               Column(
                                 children: [
                                   Container(
@@ -539,34 +543,67 @@ class _InventarioScreenState extends State<InventarioScreen> {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(item.nombreEpp ?? 'EPP'),
+        title: Text(item.eppNombre ?? 'EPP'),
         content: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              _buildDetailRow('Código', item.codigoIdentificacion ?? 'N/A'),
-              if (item.tipoUso != null)
-                _buildDetailRow('Tipo', item.tipoUso!),
+              _buildDetailRow('Código', item.eppCodigoIdentificacion ?? 'N/A'),
               const Divider(),
-              _buildDetailRow('Cantidad Disponible', '${item.cantidadDisponible}'),
-              _buildDetailRow('Stock Mínimo', '${item.stockMinimo}'),
-              if (item.stockMaximo != null)
-                _buildDetailRow('Stock Máximo', '${item.stockMaximo}'),
-              if (item.ubicacionAlmacen != null)
-                _buildDetailRow('Ubicación', item.ubicacionAlmacen!),
+              _buildDetailRow('Cantidad Actual', '${item.cantidadActual}'),
+              _buildDetailRow('Stock Mínimo', '${item.cantidadMinima}'),
+              if (item.cantidadMaxima != null)
+                _buildDetailRow('Stock Máximo', '${item.cantidadMaxima}'),
+              if (item.ubicacionBodega != null)
+                _buildDetailRow('Ubicación', item.ubicacionBodega!),
               if (item.lote != null)
                 _buildDetailRow('Lote', item.lote!),
-              if (item.fechaIngreso != null)
+              if (item.proveedor != null)
+                _buildDetailRow('Proveedor', item.proveedor!),
+              if (item.costoUnitario != null)
+                _buildDetailRow('Costo Unitario', 'S/ ${item.costoUnitario!.toStringAsFixed(2)}'),
+              if (item.fechaAdquisicion != null)
                 _buildDetailRow(
-                  'Fecha Ingreso',
-                  '${item.fechaIngreso!.day}/${item.fechaIngreso!.month}/${item.fechaIngreso!.year}',
+                  'Fecha Adquisición',
+                  '${item.fechaAdquisicion!.day}/${item.fechaAdquisicion!.month}/${item.fechaAdquisicion!.year}',
                 ),
               if (item.fechaVencimiento != null)
                 _buildDetailRow(
                   'Fecha Vencimiento',
                   '${item.fechaVencimiento!.day}/${item.fechaVencimiento!.month}/${item.fechaVencimiento!.year}',
                 ),
+              if (item.diasParaVencer != null)
+                _buildDetailRow('Días para Vencer', '${item.diasParaVencer} días'),
+              if (item.observaciones != null && item.observaciones!.isNotEmpty)
+                _buildDetailRow('Observaciones', item.observaciones!),
+              const Divider(),
+              const SizedBox(height: 8),
+              Center(
+                child: ElevatedButton.icon(
+                  onPressed: () async {
+                    Navigator.pop(context);
+                    final result = await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => ActualizarInventarioScreen(
+                          inventario: item,
+                        ),
+                      ),
+                    );
+                    
+                    if (result == true) {
+                      _cargarInventario();
+                    }
+                  },
+                  icon: const Icon(Icons.edit),
+                  label: const Text('Editar Inventario'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                  ),
+                ),
+              ),
             ],
           ),
         ),

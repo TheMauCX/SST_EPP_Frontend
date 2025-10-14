@@ -2,7 +2,6 @@
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:sst_epp_web/presentation/screens/inventario/registrar_inventario_screen.dart';
 
 // Core
 import 'core/theme/app_theme.dart';
@@ -24,8 +23,13 @@ import 'presentation/screens/auth/forgot_password_screen.dart';
 import 'presentation/screens/home/home_screen.dart';
 import 'presentation/screens/inventario/inventario_screen.dart';
 import 'presentation/screens/inventario/registrar_epp_screen.dart';
+import 'presentation/screens/inventario/registrar_inventario_screen.dart';
+import 'presentation/screens/inventario/actualizar_inventario_screen.dart';
 import 'presentation/screens/areas/areas_screen.dart';
 import 'presentation/screens/areas/area_detalle_screen.dart';
+
+// Models
+import 'data/models/inventario_central_model.dart';
 
 void main() {
   runApp(const MyApp());
@@ -90,13 +94,21 @@ class MyApp extends StatelessWidget {
               return MaterialPageRoute(
                 builder: (context) => const RegistrarEppScreen(),
               );
+            case '/registrar-inventario':
+              return MaterialPageRoute(
+                builder: (context) => const RegistrarInventarioScreen(),
+              );
+            case '/actualizar-inventario':
+              // Recibe el inventario como argumento
+              final inventario = settings.arguments as InventarioCentralModel;
+              return MaterialPageRoute(
+                builder: (context) => ActualizarInventarioScreen(
+                  inventario: inventario,
+                ),
+              );
             case '/areas':
               return MaterialPageRoute(
                 builder: (context) => const AreasScreen(),
-              );
-              case '/registrar-inventario':
-              return MaterialPageRoute(
-                builder: (context) => const RegistrarInventarioScreen(),
               );
             case '/area-detalle':
               final areaId = settings.arguments as int;

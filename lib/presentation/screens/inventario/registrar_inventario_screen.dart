@@ -23,9 +23,12 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
   final _stockMaximoController = TextEditingController();
   final _ubicacionController = TextEditingController();
   final _loteController = TextEditingController();
+  final _costoUnitarioController = TextEditingController();
+  final _proveedorController = TextEditingController();
+  final _observacionesController = TextEditingController();
   
   CatalogoEppModel? _catalogoSeleccionado;
-  DateTime? _fechaIngreso = DateTime.now();
+  DateTime? _fechaAdquisicion = DateTime.now();
   DateTime? _fechaVencimiento;
   
   @override
@@ -43,6 +46,9 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
     _stockMaximoController.dispose();
     _ubicacionController.dispose();
     _loteController.dispose();
+    _costoUnitarioController.dispose();
+    _proveedorController.dispose();
+    _observacionesController.dispose();
     super.dispose();
   }
   
@@ -72,20 +78,31 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
     final provider = context.read<InventarioProvider>();
     
     final inventario = InventarioCentralModel(
-      catalogoEppId: _catalogoSeleccionado!.catalogoEppId!,
-      cantidadDisponible: int.parse(_cantidadController.text),
-      stockMinimo: int.parse(_stockMinimoController.text),
-      stockMaximo: _stockMaximoController.text.isEmpty 
+      eppId: _catalogoSeleccionado!.catalogoEppId!,
+      eppNombre: _catalogoSeleccionado!.nombreEpp,
+      eppCodigoIdentificacion: _catalogoSeleccionado!.codigoIdentificacion,
+      cantidadActual: int.parse(_cantidadController.text),
+      cantidadMinima: int.parse(_stockMinimoController.text),
+      cantidadMaxima: _stockMaximoController.text.isEmpty 
           ? null 
           : int.tryParse(_stockMaximoController.text),
-      ubicacionAlmacen: _ubicacionController.text.trim().isEmpty 
+      ubicacionBodega: _ubicacionController.text.trim().isEmpty 
           ? null 
           : _ubicacionController.text.trim(),
       lote: _loteController.text.trim().isEmpty 
           ? null 
           : _loteController.text.trim(),
-      fechaIngreso: _fechaIngreso,
+      fechaAdquisicion: _fechaAdquisicion,
       fechaVencimiento: _fechaVencimiento,
+      costoUnitario: _costoUnitarioController.text.isEmpty
+          ? null
+          : double.tryParse(_costoUnitarioController.text),
+      proveedor: _proveedorController.text.trim().isEmpty
+          ? null
+          : _proveedorController.text.trim(),
+      observaciones: _observacionesController.text.trim().isEmpty
+          ? null
+          : _observacionesController.text.trim(),
     );
     
     final success = await provider.registrarInventario(inventario);
@@ -164,7 +181,7 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
                             const SizedBox(height: 8),
                             TextButton(
                               onPressed: () {
-                                // TODO: Navegar a crear catálogo
+                                Navigator.pushNamed(context, '/registrar-epp');
                               },
                               child: const Text('Crear EPP en Catálogo'),
                             ),
@@ -314,6 +331,38 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
               
               const SizedBox(height: 24),
               
+              // Información Financiera
+              Text(
+                'Información Financiera',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 16),
+              
+              Row(
+                children: [
+                  Expanded(
+                    child: CustomTextField(
+                      controller: _costoUnitarioController,
+                      label: 'Costo Unitario',
+                      hint: '45.50',
+                      keyboardType: TextInputType.number,
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: CustomTextField(
+                      controller: _proveedorController,
+                      label: 'Proveedor',
+                      hint: 'Proveedor EPP SAC',
+                    ),
+                  ),
+                ],
+              ),
+              
+              const SizedBox(height: 24),
+              
               // Ubicación y Lote
               Text(
                 'Ubicación y Trazabilidad',
@@ -325,7 +374,7 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
               
               CustomTextField(
                 controller: _ubicacionController,
-                label: 'Ubicación en Almacén',
+                label: 'Ubicación en Bodega',
                 hint: 'Estante A-3',
               ),
               
@@ -355,7 +404,7 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Fecha de Ingreso',
+                          'Fecha de Adquisición',
                           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                             fontWeight: FontWeight.w500,
                           ),
@@ -365,13 +414,13 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
                           onTap: () async {
                             final date = await showDatePicker(
                               context: context,
-                              initialDate: _fechaIngreso ?? DateTime.now(),
+                              initialDate: _fechaAdquisicion ?? DateTime.now(),
                               firstDate: DateTime(2020),
                               lastDate: DateTime(2030),
                             );
                             if (date != null) {
                               setState(() {
-                                _fechaIngreso = date;
+                                _fechaAdquisicion = date;
                               });
                             }
                           },
@@ -385,9 +434,9 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 Text(
-                                  _fechaIngreso == null
+                                  _fechaAdquisicion == null
                                       ? 'Seleccionar fecha'
-                                      : '${_fechaIngreso!.day}/${_fechaIngreso!.month}/${_fechaIngreso!.year}',
+                                      : '${_fechaAdquisicion!.day}/${_fechaAdquisicion!.month}/${_fechaAdquisicion!.year}',
                                 ),
                                 const Icon(Icons.calendar_today),
                               ],
@@ -446,6 +495,29 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
                     ),
                   ),
                 ],
+              ),
+              
+              const SizedBox(height: 24),
+              
+              // Observaciones
+              Text(
+                'Observaciones',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 16),
+              
+              TextField(
+                controller: _observacionesController,
+                decoration: InputDecoration(
+                  labelText: 'Observaciones',
+                  hintText: 'Notas adicionales sobre el inventario...',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                maxLines: 3,
               ),
               
               const SizedBox(height: 32),
