@@ -1,6 +1,6 @@
 class ApiConstants {
   // Base URL del backend
-  static const String baseUrl = 'http://localhost:8080/api/v1';
+  static const String baseUrl = 'http://10.0.2.2:8080/api/v1';
   
   // Auth Endpoints
   static const String login = '/auth/login';
