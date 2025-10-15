@@ -119,7 +119,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             CustomTextField(
                               controller: _usernameController,
                               label: 'Nombre de Usuario',
-                              hint: 'admin',
+                              hint: 'usuario',
                               keyboardType: TextInputType.text,
                               prefixIcon: const Icon(Icons.person_outline),
                               validator: (value) {
@@ -135,7 +135,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             CustomTextField(
                               controller: _passwordController,
                               label: 'Contraseña',
-                              hint: '••••••••••',
+                              hint: 'password',
                               isPassword: true,
                               prefixIcon: const Icon(Icons.lock_outline),
                               validator: (value) {

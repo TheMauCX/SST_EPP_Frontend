@@ -65,10 +65,14 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
       return;
     }
     
-    if (_catalogoSeleccionado!.catalogoEppId == null) {
+    // Debug: Imprimir el ID para verificar
+    print('DEBUG - Catálogo seleccionado ID: ${_catalogoSeleccionado!.catalogoEppId}');
+    print('DEBUG - Catálogo seleccionado: ${_catalogoSeleccionado!.nombreEpp}');
+    
+    if (_catalogoSeleccionado!.catalogoEppId == null || _catalogoSeleccionado!.catalogoEppId! <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('El EPP seleccionado no tiene ID válido'),
+        SnackBar(
+          content: Text('El EPP seleccionado no tiene ID válido (ID: ${_catalogoSeleccionado!.catalogoEppId})'),
           backgroundColor: AppColors.error,
         ),
       );
@@ -104,6 +108,8 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
           ? null
           : _observacionesController.text.trim(),
     );
+    
+    print('DEBUG - Inventario a enviar: ${inventario.toJson()}');
     
     final success = await provider.registrarInventario(inventario);
     
