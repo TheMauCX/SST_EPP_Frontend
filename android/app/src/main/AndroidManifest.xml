@@ -1,5 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<<<<<<< HEAD
     <uses-permission android:name="android.permission.INTERNET" />
+=======
+    <uses-permission android:name="android.permission.INTERNET"/>
+>>>>>>> cb849d88ee95df100b512bdd91fca5a5f1c064ca
     <application
         android:label="sst_epp_web"
         android:name="${applicationName}"

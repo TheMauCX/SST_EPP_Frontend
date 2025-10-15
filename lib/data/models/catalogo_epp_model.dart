@@ -36,10 +36,10 @@ class CatalogoEppModel {
   });
   
   factory CatalogoEppModel.fromJson(Map<String, dynamic> json) {
-    return CatalogoEppModel(
-      catalogoEppId: json['catalogoEppId'],
-      codigoIdentificacion: json['codigoIdentificacion'] ?? '',
-      nombreEpp: json['nombreEpp'] ?? '',
+  return CatalogoEppModel(
+    catalogoEppId: json['catalogoEppId'] ?? json['eppId'] ?? json['id'], // ← Probar múltiples nombres
+    codigoIdentificacion: json['codigoIdentificacion'] ?? '',
+    nombreEpp: json['nombreEpp'] ?? '',
       descripcion: json['descripcion'],
       tipoUso: json['tipoUso'] == 'CONSUMIBLE' 
           ? TipoUso.CONSUMIBLE 
