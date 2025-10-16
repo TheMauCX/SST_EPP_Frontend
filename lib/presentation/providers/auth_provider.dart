@@ -14,18 +14,19 @@ class AuthProvider extends ChangeNotifier {
   AuthStatus _status = AuthStatus.initial;
   UserModel? _currentUser;
   String? _errorMessage;
+  String? _successMessage;
   
+  // Getters
   AuthStatus get status => _status;
   UserModel? get currentUser => _currentUser;
+  UserModel? get user => _currentUser; // Alias para compatibilidad
   String? get errorMessage => _errorMessage;
+  String? get successMessage => _successMessage;
   bool get isAuthenticated => _status == AuthStatus.authenticated;
   bool get isLoading => _status == AuthStatus.loading;
   
   // Check auth status on init
   Future<void> _checkAuthStatus() async {
-    _status = AuthStatus.loading;
-    notifyListeners();
-    
     try {
       final isLoggedIn = await _authRepository.isLoggedIn();
       if (isLoggedIn) {
@@ -37,7 +38,6 @@ class AuthProvider extends ChangeNotifier {
     } catch (e) {
       _status = AuthStatus.unauthenticated;
     }
-    
     notifyListeners();
   }
   
@@ -45,6 +45,7 @@ class AuthProvider extends ChangeNotifier {
   Future<bool> login(String nombreUsuario, String contrasena) async {
     _status = AuthStatus.loading;
     _errorMessage = null;
+    _successMessage = null;
     notifyListeners();
     
     try {
@@ -60,11 +61,25 @@ class AuthProvider extends ChangeNotifier {
       );
       
       _status = AuthStatus.authenticated;
+      _successMessage = '¡Bienvenido ${authResponse.nombreUsuario}!';
       notifyListeners();
       return true;
     } catch (e) {
       _status = AuthStatus.unauthenticated;
-      _errorMessage = e.toString();
+      
+      // Mensajes específicos según el error
+      if (e.toString().contains('Usuario no encontrado')) {
+        _errorMessage = 'Usuario incorrecto. Por favor verifica tus credenciales.';
+      } else if (e.toString().contains('Contraseña incorrecta')) {
+        _errorMessage = 'Contraseña incorrecta. Intenta nuevamente.';
+      } else if (e.toString().contains('Usuario bloqueado')) {
+        _errorMessage = 'Tu cuenta ha sido bloqueada. Contacta al administrador.';
+      } else if (e.toString().contains('Network')) {
+        _errorMessage = 'Error de conexión. Verifica tu internet e intenta nuevamente.';
+      } else {
+        _errorMessage = 'Error al iniciar sesión: ${e.toString()}';
+      }
+      
       notifyListeners();
       return false;
     }
@@ -77,9 +92,13 @@ class AuthProvider extends ChangeNotifier {
     
     try {
       await _authRepository.logout();
+    } catch (e) {
+      debugPrint('Error al cerrar sesión: $e');
     } finally {
       _currentUser = null;
       _status = AuthStatus.unauthenticated;
+      _errorMessage = null;
+      _successMessage = null;
       notifyListeners();
     }
   }
@@ -87,19 +106,32 @@ class AuthProvider extends ChangeNotifier {
   // Forgot Password
   Future<bool> forgotPassword(String email) async {
     _errorMessage = null;
+    notifyListeners();
     
     try {
       await _authRepository.forgotPassword(email);
       return true;
     } catch (e) {
-      _errorMessage = e.toString();
+      _errorMessage = 'Error al enviar email: ${e.toString()}';
+      notifyListeners();
       return false;
     }
   }
   
-  // Clear error
+  // Clear methods
+  void clearMessages() {
+    _errorMessage = null;
+    _successMessage = null;
+    notifyListeners();
+  }
+  
   void clearError() {
     _errorMessage = null;
+    notifyListeners();
+  }
+  
+  void clearSuccess() {
+    _successMessage = null;
     notifyListeners();
   }
 }

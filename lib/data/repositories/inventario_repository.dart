@@ -115,4 +115,8 @@ class InventarioRepository {
     final List<dynamic> data = response.data;
     return data.map((json) => InventarioCentralModel.fromJson(json)).toList();
   }
+
+Future<void> eliminarInventario(int id) async {
+  await _apiService.delete('/inventario-central/$id');
+}
 }

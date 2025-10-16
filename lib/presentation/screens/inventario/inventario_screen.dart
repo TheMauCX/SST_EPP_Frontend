@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/constants/app_colors.dart';
-
+import '../../../core/utils/role_helper.dart';
 import '../../providers/inventario_provider.dart';
+import '../../providers/auth_provider.dart';
 import 'actualizar_inventario_screen.dart';
 
 enum FiltroInventario {
@@ -103,34 +104,58 @@ class _InventarioScreenState extends State<InventarioScreen> {
           ),
         ],
       ),
-      floatingActionButton: Column(
-        mainAxisAlignment: MainAxisAlignment.end,
-        children: [
-          FloatingActionButton.extended(
-            heroTag: 'btn_catalogo',
-            onPressed: () {
-              Navigator.pushNamed(context, '/registrar-epp').then((_) {
-                _cargarInventario();
-              });
-            },
-            icon: const Icon(Icons.library_add),
-            label: const Text('Nuevo EPP'),
-            backgroundColor: AppColors.info,
-          ),
-          const SizedBox(height: 16),
-          FloatingActionButton.extended(
-            heroTag: 'btn_inventario',
-            onPressed: () {
-              Navigator.pushNamed(context, '/registrar-inventario').then((_) {
-                _cargarInventario();
-              });
-            },
-            icon: const Icon(Icons.add_box),
-            label: const Text('Agregar a Inventario'),
-            backgroundColor: AppColors.primary,
-          ),
-        ],
+      
+      // ✅ BOTONES CON CONTROL DE ROLES
+      floatingActionButton: Consumer<AuthProvider>(
+        builder: (context, authProvider, _) {
+          final userRole = RoleHelper.obtenerRolPrimario(authProvider.user?.roles);
+          
+          final puedeCrearCatalogo = RoleHelper.puedeCrearEliminarCatalogo(userRole);
+          final puedeAgregarInventario = RoleHelper.puedeAgregarInventario(userRole);
+          
+          // Si no tiene permisos, no mostrar botones
+          if (!puedeCrearCatalogo && !puedeAgregarInventario) {
+            return const SizedBox.shrink();
+          }
+          
+          return Column(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              // Botón "Nuevo EPP" - Solo ADMINISTRADOR
+              if (puedeCrearCatalogo)
+                FloatingActionButton.extended(
+                  heroTag: 'btn_catalogo',
+                  onPressed: () {
+                    Navigator.pushNamed(context, '/registrar-epp').then((_) {
+                      _cargarInventario();
+                    });
+                  },
+                  icon: const Icon(Icons.library_add),
+                  label: const Text('Nuevo EPP'),
+                  backgroundColor: AppColors.info,
+                ),
+              
+              if (puedeCrearCatalogo && puedeAgregarInventario)
+                const SizedBox(height: 16),
+              
+              // Botón "Agregar a Inventario" - ADMIN, SUPERVISOR, JEFE_AREA
+              if (puedeAgregarInventario)
+                FloatingActionButton.extended(
+                  heroTag: 'btn_inventario',
+                  onPressed: () {
+                    Navigator.pushNamed(context, '/registrar-inventario').then((_) {
+                      _cargarInventario();
+                    });
+                  },
+                  icon: const Icon(Icons.add_box),
+                  label: const Text('Agregar a Inventario'),
+                  backgroundColor: AppColors.primary,
+                ),
+            ],
+          );
+        },
       ),
+      
       body: Column(
         children: [
           Container(
@@ -352,23 +377,51 @@ class _InventarioScreenState extends State<InventarioScreen> {
                                 ),
                               ),
                               
-                              IconButton(
-                                icon: const Icon(Icons.edit),
-                                color: AppColors.primary,
-                                tooltip: 'Editar inventario',
-                                onPressed: () async {
-                                  final result = await Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (context) => ActualizarInventarioScreen(
-                                        inventario: item,
-                                      ),
-                                    ),
+                              // ✅ BOTONES CON CONTROL DE ROLES
+                              Consumer<AuthProvider>(
+                                builder: (context, authProvider, _) {
+                                  final userRole = RoleHelper.obtenerRolPrimario(
+                                    authProvider.user?.roles
                                   );
                                   
-                                  if (result == true) {
-                                    _cargarInventario();
-                                  }
+                                  final puedeActualizar = RoleHelper.puedeActualizarInventario(userRole);
+                                  final puedeEliminar = RoleHelper.puedeCrearEliminarCatalogo(userRole);
+                                  
+                                  return Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      // Botón Editar - ADMIN y SUPERVISOR
+                                      if (puedeActualizar)
+                                        IconButton(
+                                          icon: const Icon(Icons.edit),
+                                          color: AppColors.primary,
+                                          tooltip: 'Editar inventario',
+                                          onPressed: () async {
+                                            final result = await Navigator.push(
+                                              context,
+                                              MaterialPageRoute(
+                                                builder: (context) => ActualizarInventarioScreen(
+                                                  inventario: item,
+                                                ),
+                                              ),
+                                            );
+                                            
+                                            if (result == true) {
+                                              _cargarInventario();
+                                            }
+                                          },
+                                        ),
+                                      
+                                      // Botón Eliminar - Solo ADMIN
+                                      if (puedeEliminar)
+                                        IconButton(
+                                          icon: const Icon(Icons.delete),
+                                          color: AppColors.error,
+                                          tooltip: 'Eliminar inventario',
+                                          onPressed: () => _confirmarEliminacion(context, item),
+                                        ),
+                                    ],
+                                  );
                                 },
                               ),
                               
@@ -539,6 +592,84 @@ class _InventarioScreenState extends State<InventarioScreen> {
     return AppColors.success;
   }
   
+  // ✅ DIÁLOGO DE CONFIRMACIÓN DE ELIMINACIÓN
+  void _confirmarEliminacion(BuildContext context, item) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.warning, color: AppColors.error, size: 28),
+            SizedBox(width: 12),
+            Text('Confirmar Eliminación'),
+          ],
+        ),
+        content: Text(
+          '¿Está seguro de eliminar "${item.eppNombre}" del inventario?\n\n'
+          'Cantidad actual: ${item.cantidadActual} unidades\n'
+          'Esta acción no se puede deshacer.',
+          style: const TextStyle(fontSize: 15),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              Navigator.pop(context);
+              
+              final provider = context.read<InventarioProvider>();
+              final success = await provider.eliminarInventario(
+                item.inventarioCentralId!,
+              );
+              
+              if (mounted) {
+                if (success) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Row(
+                        children: [
+                          Icon(Icons.check_circle, color: Colors.white),
+                          SizedBox(width: 12),
+                          Text('Inventario eliminado exitosamente'),
+                        ],
+                      ),
+                      backgroundColor: AppColors.success,
+                    ),
+                  );
+                  _cargarInventario();
+                } else {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Row(
+                        children: [
+                          const Icon(Icons.error, color: Colors.white),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              provider.errorMessage ?? 'Error al eliminar inventario',
+                            ),
+                          ),
+                        ],
+                      ),
+                      backgroundColor: AppColors.error,
+                    ),
+                  );
+                }
+              }
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.error,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Eliminar'),
+          ),
+        ],
+      ),
+    );
+  }
+  
   void _showDetailDialog(context, item) {
     showDialog(
       context: context,
@@ -579,30 +710,44 @@ class _InventarioScreenState extends State<InventarioScreen> {
                 _buildDetailRow('Observaciones', item.observaciones!),
               const Divider(),
               const SizedBox(height: 8),
-              Center(
-                child: ElevatedButton.icon(
-                  onPressed: () async {
-                    Navigator.pop(context);
-                    final result = await Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => ActualizarInventarioScreen(
-                          inventario: item,
-                        ),
+              
+              // ✅ BOTÓN EDITAR CON CONTROL DE ROLES
+              Consumer<AuthProvider>(
+                builder: (context, authProvider, _) {
+                  final userRole = RoleHelper.obtenerRolPrimario(
+                    authProvider.user?.roles
+                  );
+                  final puedeActualizar = RoleHelper.puedeActualizarInventario(userRole);
+                  if (!puedeActualizar) {
+                    return const SizedBox.shrink();
+                  }
+                  
+                  return Center(
+                    child: ElevatedButton.icon(
+                      onPressed: () async {
+                        Navigator.pop(context);
+                        final result = await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => ActualizarInventarioScreen(
+                              inventario: item,
+                            ),
+                          ),
+                        );
+                        
+                        if (result == true) {
+                          _cargarInventario();
+                        }
+                      },
+                      icon: const Icon(Icons.edit),
+                      label: const Text('Editar Inventario'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: Colors.white,
                       ),
-                    );
-                    
-                    if (result == true) {
-                      _cargarInventario();
-                    }
-                  },
-                  icon: const Icon(Icons.edit),
-                  label: const Text('Editar Inventario'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                  ),
-                ),
+                    ),
+                  );
+                },
               ),
             ],
           ),

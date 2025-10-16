@@ -175,6 +175,21 @@ class InventarioProvider extends ChangeNotifier {
       return false;
     }
   }
+
+  Future<bool> eliminarInventario(int id) async {
+  _errorMessage = null;
+  
+  try {
+    await _repository.eliminarInventario(id);
+    _inventario.removeWhere((i) => i.inventarioCentralId == id);
+    notifyListeners();
+    return true;
+  } catch (e) {
+    _errorMessage = e.toString();
+    notifyListeners();
+    return false;
+  }
+}
   
   // Helpers
   void clearError() {
