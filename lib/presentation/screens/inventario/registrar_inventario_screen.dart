@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/utils/role_helper.dart';
 import '../../../data/models/catalogo_epp_model.dart';
 import '../../../data/models/inventario_central_model.dart';
 import '../../providers/inventario_provider.dart';
+import '../../providers/auth_provider.dart';
 import '../../widgets/custom_text_field.dart';
 import '../../widgets/custom_button.dart';
 
@@ -34,7 +36,23 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
   @override
   void initState() {
     super.initState();
+    
+    // ✅ VERIFICAR PERMISOS AL INICIAR
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      final authProvider = context.read<AuthProvider>();
+      final userRole = RoleHelper.obtenerRolPrimario(authProvider.user?.roles);
+      
+      if (!RoleHelper.puedeAgregarInventario(userRole)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('No tienes permisos para agregar al inventario'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+        Navigator.pop(context);
+        return;
+      }
+      
       context.read<InventarioProvider>().cargarCatalogos();
     });
   }
@@ -65,11 +83,9 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
       return;
     }
     
-    // Debug: Imprimir el ID para verificar
-    print('DEBUG - Catálogo seleccionado ID: ${_catalogoSeleccionado!.catalogoEppId}');
-    print('DEBUG - Catálogo seleccionado: ${_catalogoSeleccionado!.nombreEpp}');
-    
-    if (_catalogoSeleccionado!.catalogoEppId == null || _catalogoSeleccionado!.catalogoEppId! <= 0) {
+    // Verificar ID válido
+    if (_catalogoSeleccionado!.catalogoEppId == null || 
+        _catalogoSeleccionado!.catalogoEppId! <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('El EPP seleccionado no tiene ID válido (ID: ${_catalogoSeleccionado!.catalogoEppId})'),
@@ -109,15 +125,19 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
           : _observacionesController.text.trim(),
     );
     
-    print('DEBUG - Inventario a enviar: ${inventario.toJson()}');
-    
     final success = await provider.registrarInventario(inventario);
     
     if (mounted) {
       if (success) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Inventario registrado exitosamente'),
+            content: Row(
+              children: [
+                Icon(Icons.check_circle, color: Colors.white),
+                SizedBox(width: 12),
+                Text('Inventario registrado exitosamente'),
+              ],
+            ),
             backgroundColor: AppColors.success,
           ),
         );
@@ -125,8 +145,16 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-              provider.errorMessage ?? 'Error al registrar inventario',
+            content: Row(
+              children: [
+                const Icon(Icons.error, color: Colors.white),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    provider.errorMessage ?? 'Error al registrar inventario',
+                  ),
+                ),
+              ],
             ),
             backgroundColor: AppColors.error,
           ),
@@ -150,6 +178,38 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // ✅ MOSTRAR ROL DEL USUARIO
+              Consumer<AuthProvider>(
+                builder: (context, authProvider, _) {
+                  final userRole = RoleHelper.obtenerRolPrimario(authProvider.user?.roles);
+                  return Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.info.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: AppColors.info.withOpacity(0.3)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.info_outline, color: AppColors.info, size: 20),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            'Registrando como: ${authProvider.user?.displayRole ?? userRole ?? "Usuario"}',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+              
+              const SizedBox(height: 24),
+              
               Text(
                 'Agregar EPP al Inventario Central',
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
@@ -185,11 +245,29 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
                               style: TextStyle(color: AppColors.error),
                             ),
                             const SizedBox(height: 8),
-                            TextButton(
-                              onPressed: () {
-                                Navigator.pushNamed(context, '/registrar-epp');
+                            
+                            // ✅ SOLO MOSTRAR BOTÓN SI TIENE PERMISOS
+                            Consumer<AuthProvider>(
+                              builder: (context, authProvider, _) {
+                                final userRole = RoleHelper.obtenerRolPrimario(
+                                  authProvider.user?.roles
+                                );
+                                
+                                if (!RoleHelper.puedeCrearEliminarCatalogo(userRole)) {
+                                  return const Text(
+                                    'Contacta al administrador para crear EPPs en el catálogo.',
+                                    style: TextStyle(fontSize: 12),
+                                    textAlign: TextAlign.center,
+                                  );
+                                }
+                                
+                                return TextButton(
+                                  onPressed: () {
+                                    Navigator.pushNamed(context, '/registrar-epp');
+                                  },
+                                  child: const Text('Crear EPP en Catálogo'),
+                                );
                               },
-                              child: const Text('Crear EPP en Catálogo'),
                             ),
                           ],
                         ),
@@ -268,8 +346,8 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
                         _buildInfoRow('Tipo', _catalogoSeleccionado!.tipoUso.name),
                         if (_catalogoSeleccionado!.marca != null)
                           _buildInfoRow('Marca', _catalogoSeleccionado!.marca!),
-                        if (_catalogoSeleccionado!.modelo != null)
-                          _buildInfoRow('Modelo', _catalogoSeleccionado!.modelo!),
+                        if (_catalogoSeleccionado!.categoria != null)
+                          _buildInfoRow('Categoría', _catalogoSeleccionado!.categoria!),
                       ],
                     ),
                   ),
@@ -547,9 +625,15 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
                   const SizedBox(width: 16),
                   Expanded(
                     flex: 2,
-                    child: CustomButton(
-                      text: 'Registrar Inventario',
-                      onPressed: _handleSubmit,
+                    child: Consumer<InventarioProvider>(
+                      builder: (context, provider, _) {
+                        return CustomButton(
+                          text: provider.isLoading 
+                              ? 'Registrando...' 
+                              : 'Registrar Inventario',
+                          onPressed: provider.isLoading ? null : _handleSubmit,
+                        );
+                      },
                     ),
                   ),
                 ],

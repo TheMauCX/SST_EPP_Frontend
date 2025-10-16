@@ -11,7 +11,7 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final authProvider = context.watch<AuthProvider>();
-    final user = authProvider.currentUser;
+    final user = authProvider.user;
 
     return Scaffold(
       appBar: AppBar(
@@ -204,7 +204,7 @@ class HomeScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    user?.roles.first ?? 'Sin rol asignado',
+                    user?.displayRole ?? user?.primaryRole ?? 'Sin rol asignado',
                     style: TextStyle(
                       fontSize: 16,
                       color: Colors.white.withOpacity(0.9),
