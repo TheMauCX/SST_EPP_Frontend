@@ -110,7 +110,7 @@ class InventarioRepository {
   
   // Obtener inventario con stock bajo
   Future<List<InventarioCentralModel>> obtenerInventarioStockBajo() async {
-    final response = await _apiService.get('/inventario-central/stock-bajo');
+    final response = await _apiService.get('/inventario-central/alertas/stock-bajo');
     
     final List<dynamic> data = response.data;
     return data.map((json) => InventarioCentralModel.fromJson(json)).toList();

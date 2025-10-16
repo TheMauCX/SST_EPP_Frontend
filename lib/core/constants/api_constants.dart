@@ -29,7 +29,7 @@ class ApiConstants {
   // ============================================
   static const String inventarioCentral = '/inventario-central';
   static const String inventarioCentralPorId = '/inventario-central/{id}';
-  static const String inventarioCentralStockBajo = '/inventario-central/stock-bajo';
+  static const String inventarioCentralStockBajo = '/inventario-central/alertas/stock-bajo';
   static const String inventarioCentralPorEpp = '/inventario-central/epp/{eppId}';
   
   // ============================================
