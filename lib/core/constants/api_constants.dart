@@ -1,11 +1,9 @@
 /// Constantes para las URLs de la API del backend
 /// Sistema de Gestión de EPPs - UPEU
 class ApiConstants {
-  // ============================================
-  // BASE URL
-  // ============================================
-  static const String baseUrl = 'http://localhost:8080/api/v1';
-  
+
+  // Base URL del backend
+  static const String baseUrl = 'http://10.0.2.2:8080/api/v1';
   // ============================================
   // AUTH ENDPOINTS (Autenticación)
   // ============================================
