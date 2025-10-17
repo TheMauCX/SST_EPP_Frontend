@@ -1,3 +1,5 @@
+import 'package:flutter/material.dart';
+
 class AreaModel {
   final int areaId;
   final String nombreArea;
@@ -98,6 +100,10 @@ class InventarioAreaModel {
   final int cantidadMinima;
   final int? cantidadMaxima;
   final String? ubicacion;
+  final String? observaciones;
+  final DateTime ultimaActualizacion;
+  final bool necesitaReposicion;
+  final int porcentajeStock;
 
   InventarioAreaModel({
     required this.inventarioAreaId,
@@ -108,18 +114,39 @@ class InventarioAreaModel {
     required this.cantidadMinima,
     this.cantidadMaxima,
     this.ubicacion,
+    this.observaciones,
+    required this.ultimaActualizacion,
+    required this.necesitaReposicion,
+    required this.porcentajeStock,
   });
 
   factory InventarioAreaModel.fromJson(Map<String, dynamic> json) {
     return InventarioAreaModel(
       inventarioAreaId: json['inventarioAreaId'],
       eppId: json['eppId'],
-      nombreEpp: json['nombreEpp'],
-      codigoEpp: json['codigoEpp'],
+      nombreEpp: json['eppNombre'] ?? json['nombreEpp'], // Backend puede usar ambos nombres
+      codigoEpp: json['eppCodigoIdentificacion'] ?? json['codigoEpp'],
       cantidadActual: json['cantidadActual'],
       cantidadMinima: json['cantidadMinima'],
       cantidadMaxima: json['cantidadMaxima'],
       ubicacion: json['ubicacion'],
+      observaciones: json['observaciones'],
+      ultimaActualizacion: DateTime.parse(json['ultimaActualizacion']),
+      necesitaReposicion: json['necesitaReposicion'] ?? false,
+      porcentajeStock: json['porcentajeStock'] ?? 0,
     );
+  }
+
+  // Getters para el estado del stock
+  String get estadoStock {
+    if (necesitaReposicion) return 'BAJO';
+    if (porcentajeStock < 50) return 'MEDIO';
+    return 'ADECUADO';
+  }
+
+  Color get colorEstado {
+    if (necesitaReposicion) return Colors.red;
+    if (porcentajeStock < 50) return Colors.orange;
+    return Colors.green;
   }
 }

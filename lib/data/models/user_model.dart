@@ -1,9 +1,13 @@
+import '../../core/utils/role_helper.dart';
+
 class UserModel {
+  final int? userId; // Agregar este campo si tu backend lo envía
   final String nombreUsuario;
   final String email;
   final List<String> roles;
   
   UserModel({
+    this.userId,
     required this.nombreUsuario,
     required this.email,
     required this.roles,
@@ -11,6 +15,7 @@ class UserModel {
   
   factory UserModel.fromJson(Map<String, dynamic> json) {
     return UserModel(
+      userId: json['userId'], // Si el backend lo envía
       nombreUsuario: json['nombreUsuario'] ?? '',
       email: json['email'] ?? '',
       roles: List<String>.from(json['roles'] ?? []),
@@ -18,6 +23,7 @@ class UserModel {
   }
   
   Map<String, dynamic> toJson() => {
+    if (userId != null) 'userId': userId,
     'nombreUsuario': nombreUsuario,
     'email': email,
     'roles': roles,
@@ -25,13 +31,13 @@ class UserModel {
   
   // Helper methods para verificación de roles
   bool get isAdmin => roles.contains('ADMINISTRADOR_SISTEMA') || 
-                      roles.contains('ADMINISTRADOR'); // ✅ ACTUALIZADO
+                      roles.contains('ADMINISTRADOR');
   
   bool get isSupervisor => roles.contains('SUPERVISOR_SST');
   bool get isJefeArea => roles.contains('JEFE_AREA');
   bool get isCoordinador => roles.contains('COORDINADOR_SST');
   
-  // ✅ ACTUALIZADO: Nombre amigable del rol principal
+  // Nombre amigable del rol principal
   String get displayRole {
     if (roles.contains('ADMINISTRADOR_SISTEMA') || 
         roles.contains('ADMINISTRADOR')) {
@@ -43,11 +49,18 @@ class UserModel {
     return 'Usuario';
   }
   
-  // Rol primario (primer rol de la lista)
-  String get primaryRole {
-    if (roles.isEmpty) return 'Sin rol';
-    return roles.first;
-  }
+  // Rol primario usando RoleHelper
+  String get primaryRole => RoleHelper.obtenerRolPrimario(roles) ?? '';
+  
+  String get primaryRoleName => RoleHelper.obtenerNombreRol(primaryRole);
+  
+  // ✅ NUEVOS GETTERS DE PERMISOS
+  bool get puedeCrearCatalogo => RoleHelper.puedeCrearEliminarCatalogo(primaryRole);
+  bool get puedeAgregarInventario => RoleHelper.puedeAgregarInventario(primaryRole);
+  bool get puedeActualizarInventario => RoleHelper.puedeActualizarInventario(primaryRole);
+  bool get puedeVerInventario => RoleHelper.puedeVerInventario(primaryRole);
+  bool get puedeGestionarTrabajadores => RoleHelper.puedeGestionarTrabajadores(primaryRole);
+  bool get puedeAprobarSolicitudes => RoleHelper.puedeAprobarSolicitudes(primaryRole);
   
   // Iniciales del usuario para avatar
   String get initials {
@@ -66,7 +79,7 @@ class UserModel {
   String getRoleDescription(String role) {
     switch (role) {
       case 'ADMINISTRADOR_SISTEMA':
-      case 'ADMINISTRADOR': // ✅ ACTUALIZADO
+      case 'ADMINISTRADOR':
         return 'Gestión completa del sistema';
       case 'SUPERVISOR_SST':
         return 'Gestión de inventario central y aprobaciones';
@@ -90,7 +103,7 @@ class UserModel {
     return roles.map((role) {
       switch (role) {
         case 'ADMINISTRADOR_SISTEMA':
-        case 'ADMINISTRADOR': // ✅ ACTUALIZADO
+        case 'ADMINISTRADOR':
           return 'Administrador del Sistema';
         case 'SUPERVISOR_SST':
           return 'Supervisor de SST';
@@ -106,11 +119,13 @@ class UserModel {
   
   // CopyWith para inmutabilidad
   UserModel copyWith({
+    int? userId,
     String? nombreUsuario,
     String? email,
     List<String>? roles,
   }) {
     return UserModel(
+      userId: userId ?? this.userId,
       nombreUsuario: nombreUsuario ?? this.nombreUsuario,
       email: email ?? this.email,
       roles: roles ?? this.roles,
@@ -119,13 +134,14 @@ class UserModel {
   
   @override
   String toString() {
-    return 'UserModel(nombreUsuario: $nombreUsuario, email: $email, roles: $roles)';
+    return 'UserModel(userId: $userId, nombreUsuario: $nombreUsuario, email: $email, roles: $roles)';
   }
   
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
     return other is UserModel &&
+        other.userId == userId &&
         other.nombreUsuario == nombreUsuario &&
         other.email == email &&
         _listEquals(other.roles, roles);
@@ -133,7 +149,7 @@ class UserModel {
   
   @override
   int get hashCode {
-    return nombreUsuario.hashCode ^ email.hashCode ^ roles.hashCode;
+    return userId.hashCode ^ nombreUsuario.hashCode ^ email.hashCode ^ roles.hashCode;
   }
   
   // Helper para comparar listas

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../data/models/area_model.dart';
+import '../../data/models/transferencia_stock_dto.dart';
 import '../../data/repositories/areas_repository.dart';
 
 class AreasProvider extends ChangeNotifier {
@@ -12,6 +13,7 @@ class AreasProvider extends ChangeNotifier {
   
   bool _isLoading = false;
   bool _isLoadingDetalle = false;
+  bool _isProcessing = false;
   String? _errorMessage;
   String? _successMessage;
 
@@ -24,6 +26,7 @@ class AreasProvider extends ChangeNotifier {
   List<InventarioAreaModel> get inventarioArea => _inventarioArea;
   bool get isLoading => _isLoading;
   bool get isLoadingDetalle => _isLoadingDetalle;
+  bool get isProcessing => _isProcessing;
   String? get errorMessage => _errorMessage;
   String? get successMessage => _successMessage;
 
@@ -32,7 +35,7 @@ class AreasProvider extends ChangeNotifier {
   int get totalTrabajadores => _trabajadores.length;
   int get totalEppsArea => _inventarioArea.length;
   int get eppsStockBajo => _inventarioArea
-      .where((item) => item.cantidadActual < item.cantidadMinima)
+      .where((item) => item.necesitaReposicion)
       .length;
 
   // Cargar todas las áreas activas
@@ -81,44 +84,102 @@ class AreasProvider extends ChangeNotifier {
     }
   }
 
-  // Agregar EPP al área
-  // Según backend: POST /api/v1/inventario-area
-  // Body: { eppId, areaId, cantidadActual, cantidadMinima, cantidadMaxima, observaciones }
-  Future<bool> agregarEppAlArea({
+  // Crear inventario de área (asignar EPP nuevo al área)
+  Future<bool> crearInventarioArea({
     required int areaId,
-    required int eppId,  // ID del catálogo EPP
+    required int eppId,
     required int cantidadActual,
     required int cantidadMinima,
     int? cantidadMaxima,
     String? observaciones,
   }) async {
     try {
+      _isProcessing = true;
       _errorMessage = null;
       _successMessage = null;
       notifyListeners();
 
-      await _repository.agregarEppAlArea(
-        areaId: areaId,
+      final dto = CrearInventarioAreaDTO(
         eppId: eppId,
+        areaId: areaId,
         cantidadActual: cantidadActual,
         cantidadMinima: cantidadMinima,
         cantidadMaxima: cantidadMaxima,
         observaciones: observaciones,
       );
 
-      _successMessage = 'EPP agregado al área correctamente';
+      final nuevoInventario = await _repository.crearInventarioArea(dto);
       
-      // Recargar inventario del área
-      if (_areaSeleccionada != null) {
-        _inventarioArea = await _repository.obtenerInventarioArea(areaId);
-      }
+      _successMessage = 'EPP asignado al área correctamente';
+      
+      // Agregar a la lista actual
+      _inventarioArea.add(nuevoInventario);
 
+      _isProcessing = false;
       notifyListeners();
       return true;
     } catch (e) {
+      _isProcessing = false;
       _errorMessage = _extractErrorMessage(e.toString());
       notifyListeners();
       return false;
+    }
+  }
+
+  // Transferir stock de inventario central a área
+  Future<bool> transferirStock({
+    required int inventarioCentralId,
+    required int areaId,
+    required int cantidad,
+    int? supervisorId,
+    required String motivo,
+  }) async {
+    try {
+      _isProcessing = true;
+      _errorMessage = null;
+      _successMessage = null;
+      notifyListeners();
+
+      final dto = TransferenciaStockDTO(
+        inventarioCentralId: inventarioCentralId,
+        areaDestinoId: areaId,
+        cantidad: cantidad,
+        supervisorId: supervisorId,
+        motivo: motivo,
+      );
+
+      final inventarioActualizado = await _repository.transferirStock(dto);
+      
+      _successMessage = 'Stock transferido correctamente: $cantidad unidades';
+      
+      // Actualizar inventario en la lista
+      final index = _inventarioArea.indexWhere(
+        (item) => item.inventarioAreaId == inventarioActualizado.inventarioAreaId
+      );
+      
+      if (index != -1) {
+        _inventarioArea[index] = inventarioActualizado;
+      }
+
+      _isProcessing = false;
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _isProcessing = false;
+      _errorMessage = _extractErrorMessage(e.toString());
+      notifyListeners();
+      return false;
+    }
+  }
+
+  // Recargar solo inventario del área
+  Future<void> recargarInventario(int areaId) async {
+    try {
+      _inventarioArea = await _repository.obtenerInventarioArea(areaId);
+      notifyListeners();
+    } catch (e) {
+      _errorMessage = _extractErrorMessage(e.toString());
+      notifyListeners();
     }
   }
 
@@ -152,7 +213,6 @@ class AreasProvider extends ChangeNotifier {
     String message = error.replaceAll('Exception: ', '');
     message = message.replaceAll('Error: ', '');
     
-    // Si el mensaje es muy técnico, devolver uno genérico
     if (message.contains('SocketException') || 
         message.contains('XMLHttpRequest')) {
       return 'Error de conexión. Verifica que el servidor esté activo.';

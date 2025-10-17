@@ -1,4 +1,5 @@
 import '../models/area_model.dart';
+import '../models/transferencia_stock_dto.dart';
 import '../services/api_service.dart';
 
 class AreasRepository {
@@ -30,16 +31,12 @@ class AreasRepository {
   }
 
   // Obtener trabajadores de un área
-  // El backend tiene GET /api/v1/trabajadores (todos)
-  // Filtramos por área en el provider
+  // GET /api/v1/trabajadores/area/{areaId}/activos
   Future<List<TrabajadorAreaModel>> obtenerTrabajadoresArea(int areaId) async {
     try {
-      final response = await _apiService.get('/trabajadores');
+      final response = await _apiService.get('/trabajadores/area/$areaId/activos');
       final List<dynamic> data = response.data;
-      final todosLosTrabajadores = data.map((json) => TrabajadorAreaModel.fromJson(json)).toList();
-      
-      // Filtrar por área
-      return todosLosTrabajadores.where((t) => t.areaId == areaId).toList();
+      return data.map((json) => TrabajadorAreaModel.fromJson(json)).toList();
     } catch (e) {
       throw Exception('Error al cargar trabajadores: ${e.toString()}');
     }
@@ -57,40 +54,47 @@ class AreasRepository {
     }
   }
 
-  // Agregar EPP al área desde inventario central
+  // Crear inventario de área (asignar EPP nuevo al área)
   // POST /api/v1/inventario-area
-  // Body según backend:
-  // {
-  //   "eppId": int,          // ID del catálogo EPP
-  //   "areaId": int,
-  //   "cantidadActual": int,
-  //   "cantidadMinima": int,
-  //   "cantidadMaxima": int (opcional),
-  //   "observaciones": string (opcional)
-  // }
-  Future<void> agregarEppAlArea({
-    required int areaId,
-    required int eppId,
-    required int cantidadActual,
-    required int cantidadMinima,
-    int? cantidadMaxima,
-    String? observaciones,
-  }) async {
+  Future<InventarioAreaModel> crearInventarioArea(
+    CrearInventarioAreaDTO dto,
+  ) async {
     try {
-      await _apiService.post(
+      final response = await _apiService.post(
         '/inventario-area',
-        data: {
-          'eppId': eppId,
-          'areaId': areaId,
-          'cantidadActual': cantidadActual,
-          'cantidadMinima': cantidadMinima,
-          if (cantidadMaxima != null) 'cantidadMaxima': cantidadMaxima,
-          if (observaciones != null && observaciones.isNotEmpty) 
-            'observaciones': observaciones,
-        },
+        data: dto.toJson(),
       );
+      return InventarioAreaModel.fromJson(response.data);
     } catch (e) {
-      throw Exception('Error al agregar EPP al área: ${e.toString()}');
+      throw Exception('Error al crear inventario de área: ${e.toString()}');
+    }
+  }
+
+  // Transferir stock de inventario central a área
+  // POST /api/v1/inventario-area/transferir
+  Future<InventarioAreaModel> transferirStock(
+    TransferenciaStockDTO dto,
+  ) async {
+    try {
+      final response = await _apiService.post(
+        '/inventario-area/transferir',
+        data: dto.toJson(),
+      );
+      return InventarioAreaModel.fromJson(response.data);
+    } catch (e) {
+      throw Exception('Error al transferir stock: ${e.toString()}');
+    }
+  }
+
+  // Obtener stock bajo de un área
+  // GET /api/v1/inventario-area/area/{areaId}/stock-bajo
+  Future<List<InventarioAreaModel>> obtenerStockBajo(int areaId) async {
+    try {
+      final response = await _apiService.get('/inventario-area/area/$areaId/stock-bajo');
+      final List<dynamic> data = response.data;
+      return data.map((json) => InventarioAreaModel.fromJson(json)).toList();
+    } catch (e) {
+      throw Exception('Error al obtener stock bajo: ${e.toString()}');
     }
   }
 }
