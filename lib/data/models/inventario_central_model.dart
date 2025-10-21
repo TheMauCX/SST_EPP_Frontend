@@ -1,30 +1,45 @@
+import 'estado_epp_model.dart';
+import 'package:flutter/material.dart';
+
 class InventarioCentralModel {
   final int? inventarioCentralId;
-  final int eppId; // Era catalogoEppId
+  final int eppId;
   
-  // ✅ CAMPOS QUE VIENEN DEL BACKEND
-  final String? eppNombre; // Era nombreEpp
-  final String? eppCodigoIdentificacion; // Era codigoIdentificacion
+  // Campos del EPP
+  final String? eppNombre;
+  final String? eppCodigoIdentificacion;
   
-  final int cantidadActual; // Era cantidadDisponible
-  final int cantidadMinima; // Era stockMinimo
-  final int? cantidadMaxima; // Era stockMaximo
-  final String? ubicacionBodega; // Era ubicacionAlmacen
+  // ✅ NUEVO: Campos del Estado
+  final int? estadoId;
+  final String? estadoNombre;
+  final String? estadoDescripcion;
+  final bool? estadoPermiteUso;
+  final String? estadoColorHex;
+  
+  final int cantidadActual;
+  final int cantidadMinima;
+  final int? cantidadMaxima;
+  final String? ubicacionBodega;
   final String? lote;
-  final DateTime? fechaAdquisicion; // Era fechaIngreso
+  final DateTime? fechaAdquisicion;
   final DateTime? fechaVencimiento;
-  final double? costoUnitario; // ✅ NUEVO
-  final String? proveedor; // ✅ NUEVO
-  final String? observaciones; // ✅ NUEVO
-  final DateTime? ultimaActualizacion; // ✅ NUEVO
-  final bool? necesitaReposicion; // ✅ NUEVO
-  final int? diasParaVencer; // ✅ NUEVO
+  final double? costoUnitario;
+  final String? proveedor;
+  final String? observaciones;
+  final DateTime? ultimaActualizacion;
+  final bool? necesitaReposicion;
+  final int? diasParaVencer;
   
   InventarioCentralModel({
     this.inventarioCentralId,
     required this.eppId,
     this.eppNombre,
     this.eppCodigoIdentificacion,
+    this.estadoId,
+    this.estadoNombre,
+    this.estadoDescripcion,
+    this.estadoPermiteUso,
+    this.estadoColorHex,
     required this.cantidadActual,
     required this.cantidadMinima,
     this.cantidadMaxima,
@@ -40,7 +55,7 @@ class InventarioCentralModel {
     this.diasParaVencer,
   });
   
-  // ✅ GETTERS DE COMPATIBILIDAD (para no romper el código existente)
+  // Getters de compatibilidad
   String? get nombreEpp => eppNombre;
   String? get codigoIdentificacion => eppCodigoIdentificacion;
   int get cantidadDisponible => cantidadActual;
@@ -48,7 +63,7 @@ class InventarioCentralModel {
   int? get stockMaximo => cantidadMaxima;
   String? get ubicacionAlmacen => ubicacionBodega;
   DateTime? get fechaIngreso => fechaAdquisicion;
-  int get catalogoEppId => eppId; // Para compatibilidad
+  int get catalogoEppId => eppId;
   
   // Helper methods para estado de stock
   bool get bajoBajoStock => cantidadActual < cantidadMinima;
@@ -67,13 +82,41 @@ class InventarioCentralModel {
     return 'Adecuado';
   }
   
-  // ✅ fromJson ACTUALIZADO según respuesta real del backend
+  // ✅ NUEVO: Helper para obtener el color del estado
+  Color get estadoColor {
+    if (estadoColorHex == null) return Colors.grey;
+    try {
+      return Color(int.parse(estadoColorHex!.replaceFirst('#', '0xFF')));
+    } catch (e) {
+      return Colors.grey;
+    }
+  }
+  
+  // ✅ NUEVO: Helper para crear EstadoEppModel
+  EstadoEppModel? get estado {
+    if (estadoId == null) return null;
+    return EstadoEppModel(
+      estadoId: estadoId!,
+      nombre: estadoNombre ?? '',
+      descripcion: estadoDescripcion ?? '',
+      permiteUso: estadoPermiteUso ?? false,
+      colorHex: estadoColorHex ?? '#000000',
+    );
+  }
+  
+  // fromJson ACTUALIZADO
   factory InventarioCentralModel.fromJson(Map<String, dynamic> json) {
     return InventarioCentralModel(
       inventarioCentralId: json['inventarioCentralId'] as int?,
       eppId: json['eppId'] as int,
       eppNombre: json['eppNombre'] as String?,
       eppCodigoIdentificacion: json['eppCodigoIdentificacion'] as String?,
+      // ✅ NUEVO: Campos de estado
+      estadoId: json['estadoId'] as int?,
+      estadoNombre: json['estadoNombre'] as String?,
+      estadoDescripcion: json['estadoDescripcion'] as String?,
+      estadoPermiteUso: json['estadoPermiteUso'] as bool?,
+      estadoColorHex: json['estadoColorHex'] as String?,
       cantidadActual: json['cantidadActual'] as int,
       cantidadMinima: json['cantidadMinima'] as int,
       cantidadMaxima: json['cantidadMaxima'] as int?,
@@ -98,11 +141,12 @@ class InventarioCentralModel {
     );
   }
   
-  // ✅ toJson ACTUALIZADO para enviar al backend
+  // toJson ACTUALIZADO
   Map<String, dynamic> toJson() {
     return {
       if (inventarioCentralId != null) 'inventarioCentralId': inventarioCentralId,
       'eppId': eppId,
+      if (estadoId != null) 'estadoId': estadoId, // ✅ NUEVO
       'cantidadActual': cantidadActual,
       'cantidadMinima': cantidadMinima,
       if (cantidadMaxima != null) 'cantidadMaxima': cantidadMaxima,
@@ -118,12 +162,13 @@ class InventarioCentralModel {
     };
   }
   
-  // copyWith para actualizaciones inmutables
+  // copyWith
   InventarioCentralModel copyWith({
     int? inventarioCentralId,
     int? eppId,
     String? eppNombre,
     String? eppCodigoIdentificacion,
+    int? estadoId, // ✅ NUEVO
     int? cantidadActual,
     int? cantidadMinima,
     int? cantidadMaxima,
@@ -140,6 +185,7 @@ class InventarioCentralModel {
       eppId: eppId ?? this.eppId,
       eppNombre: eppNombre ?? this.eppNombre,
       eppCodigoIdentificacion: eppCodigoIdentificacion ?? this.eppCodigoIdentificacion,
+      estadoId: estadoId ?? this.estadoId, // ✅ NUEVO
       cantidadActual: cantidadActual ?? this.cantidadActual,
       cantidadMinima: cantidadMinima ?? this.cantidadMinima,
       cantidadMaxima: cantidadMaxima ?? this.cantidadMaxima,

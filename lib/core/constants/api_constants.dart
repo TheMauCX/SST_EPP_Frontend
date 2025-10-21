@@ -193,6 +193,13 @@ class ApiConstants {
   static const int statusInternalServerError = 500;
   
   // ============================================
+  // ESTADO EPP ENDPOINTS
+  // ============================================
+  static const String estadosEpp = '/estados-epp';
+  static const String estadosEppActivos = '/estados-epp/activos';
+  static const String estadosEppPorId = '/estados-epp/{id}';
+
+  // ============================================
   // HELPER METHODS
   // ============================================
   
