@@ -4,10 +4,10 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/role_helper.dart';
 import '../../../data/models/catalogo_epp_model.dart';
 import '../../../data/models/inventario_central_model.dart';
-import '../../../data/models/estado_epp_model.dart'; // ✅ NUEVO
+import '../../../data/models/estado_epp_model.dart';
 import '../../providers/inventario_provider.dart';
 import '../../providers/auth_provider.dart';
-import '../../providers/estado_epp_provider.dart'; // ✅ NUEVO
+import '../../providers/estado_epp_provider.dart';
 import '../../widgets/custom_text_field.dart';
 import '../../widgets/custom_button.dart';
 
@@ -476,11 +476,6 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
                         ),
                         if (_catalogoSeleccionado!.marca != null)
                           _buildInfoRow('Marca', _catalogoSeleccionado!.marca!),
-                        if (_catalogoSeleccionado!.categoria != null)
-                          _buildInfoRow(
-                            'Categoría',
-                            _catalogoSeleccionado!.categoria!,
-                          ),
                       ],
                     ),
                   ),

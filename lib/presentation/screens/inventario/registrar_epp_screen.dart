@@ -21,23 +21,24 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
   // Controllers para Catálogo EPP (actualizados según backend)
   final _codigoController = TextEditingController();
   final _nombreController = TextEditingController();
-  final _descripcionController = TextEditingController();
-  final _categoriaController = TextEditingController(); // ✅ NUEVO
+  // CAMBIO: Se usa para 'especificacionesTecnicas'
+  final _especificacionesController = TextEditingController();
   final _marcaController = TextEditingController();
-  final _tallasController = TextEditingController(); // ✅ CAMBIADO (plural)
-  final _normasSeguridadController = TextEditingController(); // ✅ NUEVO
-  final _vidaUtilController = TextEditingController();
-  final _observacionesController = TextEditingController(); // ✅ NUEVO
+  final _tallasController = TextEditingController();
+  final _normasSeguridadController = TextEditingController();
+  // CAMBIO: Ahora representa meses
+  final _vidaUtilMesesController = TextEditingController();
+  final _observacionesController = TextEditingController();
 
   TipoUso _tipoUso = TipoUso.DURADERO;
-  String? _nivelProteccion = 'BAJO'; // ✅ NUEVO
-  String? _unidadMedida = 'UNI'; // ✅ CAMBIADO a Dropdown
+  String? _nivelProteccion = 'BAJO';
+  String? _unidadMedida = 'UNI';
 
   @override
   void initState() {
     super.initState();
 
-    // ✅ VERIFICAR PERMISOS AL INICIAR
+    // VERIFICAR PERMISOS AL INICIAR
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final authProvider = context.read<AuthProvider>();
       final userRole = RoleHelper.obtenerRolPrimario(authProvider.user?.roles);
@@ -67,13 +68,12 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
   void dispose() {
     _codigoController.dispose();
     _nombreController.dispose();
-    _descripcionController.dispose();
-    _categoriaController.dispose();
+    _especificacionesController.dispose();
+    // ELIMINADO: _categoriaController ya no existe
     _marcaController.dispose();
     _tallasController.dispose();
     _normasSeguridadController.dispose();
-    _vidaUtilController.dispose();
-    // El controller de unidad de medida se ha eliminado
+    _vidaUtilMesesController.dispose();
     _observacionesController.dispose();
     super.dispose();
   }
@@ -83,16 +83,14 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
 
     final provider = context.read<InventarioProvider>();
 
-    // Crear modelo según estructura del backend
+    // Crear modelo según la nueva estructura de la entidad
     final catalogo = CatalogoEppModel(
       codigoIdentificacion: _codigoController.text.trim(),
       nombreEpp: _nombreController.text.trim(),
-      descripcion: _descripcionController.text.trim().isEmpty
+      // CAMBIO: Mapeo a 'especificacionesTecnicas'
+      especificacionesTecnicas: _especificacionesController.text.trim().isEmpty
           ? null
-          : _descripcionController.text.trim(),
-      categoria: _categoriaController.text.trim().isEmpty
-          ? null
-          : _categoriaController.text.trim(),
+          : _especificacionesController.text.trim(),
       tipoUso: _tipoUso,
       marca: _marcaController.text.trim().isEmpty
           ? null
@@ -103,14 +101,12 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
       normasSeguridad: _normasSeguridadController.text.trim().isEmpty
           ? null
           : _normasSeguridadController.text.trim(),
-      vidaUtilDias: _vidaUtilController.text.isEmpty
+      // CAMBIO: Mapeo a 'vidaUtilMeses'
+      vidaUtilMeses: _vidaUtilMesesController.text.isEmpty
           ? null
-          : int.tryParse(_vidaUtilController.text),
+          : int.tryParse(_vidaUtilMesesController.text),
       nivelProteccion: _nivelProteccion,
-      unidadMedida: _unidadMedida, // ✅ ACTUALIZADO para usar la variable de estado
-      observaciones: _observacionesController.text.trim().isEmpty
-          ? null
-          : _observacionesController.text.trim(),
+      unidadMedida: _unidadMedida,
     );
 
     final catalogoCreado = await provider.crearCatalogo(catalogo);
@@ -159,7 +155,6 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
         actions: [
-          // ✅ MOSTRAR ICONO DE ADMIN
           Consumer<AuthProvider>(
             builder: (context, authProvider, _) {
               if (authProvider.user?.isAdmin ?? false) {
@@ -199,7 +194,6 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // ✅ BANNER INFORMATIVO DE ROL
               Consumer<AuthProvider>(
                 builder: (context, authProvider, _) {
                   return Container(
@@ -261,19 +255,18 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
 
               const SizedBox(height: 24),
 
-              // Sección: Información del EPP
               Text(
                 'Información del EPP',
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
+                      fontWeight: FontWeight.bold,
+                    ),
               ),
               const SizedBox(height: 8),
               Text(
                 'Este EPP estará disponible en el catálogo para ser agregado al inventario posteriormente.',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Colors.grey[600],
-                ),
+                      color: Colors.grey[600],
+                    ),
               ),
               const SizedBox(height: 16),
 
@@ -317,32 +310,25 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
 
               const SizedBox(height: 16),
 
+              // CAMBIO: Etiqueta y controller actualizados
               CustomTextField(
-                controller: _descripcionController,
-                label: 'Descripción',
-                hint: 'Descripción detallada del EPP',
+                controller: _especificacionesController,
+                label: 'Especificaciones Técnicas',
+                hint: 'Detalles técnicos del EPP...',
               ),
 
               const SizedBox(height: 16),
 
-              // ✅ NUEVO: Categoría
-              CustomTextField(
-                controller: _categoriaController,
-                label: 'Categoría',
-                hint: 'Protección de Cabeza',
-              ),
+              // ELIMINADO: El campo de categoría ya no existe.
 
-              const SizedBox(height: 16),
-
-              // Tipo de uso
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     'Tipo de Uso *',
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w500,
-                    ),
+                          fontWeight: FontWeight.w500,
+                        ),
                   ),
                   const SizedBox(height: 8),
                   Row(
@@ -386,15 +372,14 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
 
               const SizedBox(height: 16),
 
-              // ✅ NUEVO: Nivel de Protección
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     'Nivel de Protección *',
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w500,
-                    ),
+                          fontWeight: FontWeight.w500,
+                        ),
                   ),
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String>(
@@ -469,7 +454,6 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
                     ),
                   ),
                   const SizedBox(width: 16),
-                  // ✅ WIDGET ACTUALIZADO
                   Expanded(
                     child: DropdownButtonFormField<String>(
                       value: _unidadMedida,
@@ -481,7 +465,7 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
                         prefixIcon: const Icon(Icons.widgets_outlined),
                       ),
                       items: [
-                        'UNI', 'PAR', 'CAJA', 'SET', 'KIT', 'ROLLO', 
+                        'UNI', 'PAR', 'CAJA', 'SET', 'KIT', 'ROLLO',
                         'PAQUETE', 'METRO', 'LITRO'
                       ].map((String value) {
                         return DropdownMenuItem<String>(
@@ -513,9 +497,10 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
                   const SizedBox(width: 16),
                   Expanded(
                     child: CustomTextField(
-                      controller: _vidaUtilController,
-                      label: 'Vida Útil (días)',
-                      hint: '365',
+                      // CAMBIO: Controller, etiqueta y hint actualizados
+                      controller: _vidaUtilMesesController,
+                      label: 'Vida Útil (meses)',
+                      hint: '12',
                       keyboardType: TextInputType.number,
                       validator: (value) {
                         if (value != null && value.isNotEmpty) {
@@ -535,7 +520,6 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
 
               const SizedBox(height: 16),
 
-              // ✅ NUEVO: Normas de Seguridad
               CustomTextField(
                 controller: _normasSeguridadController,
                 label: 'Normas de Seguridad',
@@ -544,15 +528,14 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
 
               const SizedBox(height: 16),
 
-              // ✅ NUEVO: Observaciones
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     'Observaciones',
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w500,
-                    ),
+                          fontWeight: FontWeight.w500,
+                        ),
                   ),
                   const SizedBox(height: 8),
                   TextField(
@@ -572,7 +555,6 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
 
               const SizedBox(height: 24),
 
-              // ✅ INFORMACIÓN ADICIONAL
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
@@ -609,7 +591,6 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
 
               const SizedBox(height: 32),
 
-              // Botones
               Row(
                 children: [
                   Expanded(
