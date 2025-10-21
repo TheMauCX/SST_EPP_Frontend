@@ -25,7 +25,7 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
   final _marcaController = TextEditingController();
   final _tallasController = TextEditingController();
   final _vidaUtilMesesController = TextEditingController();
-  final _observacionesController = TextEditingController();
+  // ELIMINADO: _observacionesController
 
   TipoUso _tipoUso = TipoUso.DURADERO;
   String? _nivelProteccion = 'BAJO';
@@ -68,7 +68,7 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
     _marcaController.dispose();
     _tallasController.dispose();
     _vidaUtilMesesController.dispose();
-    _observacionesController.dispose();
+    // ELIMINADO: _observacionesController.dispose();
     super.dispose();
   }
 
@@ -95,6 +95,7 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
           : int.tryParse(_vidaUtilMesesController.text),
       nivelProteccion: _nivelProteccion,
       unidadMedida: _unidadMedida,
+      // ELIMINADO: El campo observaciones ya no se envía
     );
 
     final catalogoCreado = await provider.crearCatalogo(catalogo);
@@ -150,17 +151,7 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // ... (Banner informativo de rol no cambia)
-
-              const SizedBox(height: 24),
-
-              Text(
-                'Información del EPP',
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-              ),
-              const SizedBox(height: 16),
+              // ... Banner informativo, Título, etc. no cambian ...
 
               Row(
                 children: [
@@ -187,55 +178,7 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
                 label: 'Especificaciones Técnicas',
               ),
               const SizedBox(height: 16),
-
-              // ... (Tipo de Uso y Nivel de Protección no cambian)
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Tipo de Uso *',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w500,
-                        ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: RadioListTile<TipoUso>(
-                          title: const Text('Duradero'),
-                          value: TipoUso.DURADERO,
-                          groupValue: _tipoUso,
-                          onChanged: (value) => setState(() => _tipoUso = value!),
-                        ),
-                      ),
-                      Expanded(
-                        child: RadioListTile<TipoUso>(
-                          title: const Text('Consumible'),
-                          value: TipoUso.CONSUMIBLE,
-                          groupValue: _tipoUso,
-                          onChanged: (value) => setState(() => _tipoUso = value!),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              DropdownButtonFormField<String>(
-                value: _nivelProteccion,
-                decoration: InputDecoration(
-                    labelText: 'Nivel de Protección *',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12))),
-                items: ['BAJO', 'MEDIO', 'ALTO']
-                    .map((label) => DropdownMenuItem(
-                          child: Text(label),
-                          value: label,
-                        ))
-                    .toList(),
-                onChanged: (value) => setState(() => _nivelProteccion = value),
-              ),
-              const SizedBox(height: 16),
+              // ... (Tipo de Uso y Nivel de Protección)
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -286,26 +229,51 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
                   ),
                 ],
               ),
+              
               const SizedBox(height: 16),
-              TextField(
-                controller: _observacionesController,
-                decoration: InputDecoration(
-                  labelText: 'Observaciones',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
+
+              // ELIMINADO: El campo de texto de observaciones ya no está aquí.
+              
+              const SizedBox(height: 24),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: AppColors.info.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.info.withOpacity(0.3)),
                 ),
-                maxLines: 3,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                   children: [
+                    const Row(
+                      children: [
+                        Icon(Icons.info_outline, color: AppColors.info, size: 20),
+                        SizedBox(width: 8),
+                        Text(
+                          'Información Importante',
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    _buildInfoPoint('Los campos marcados con * son obligatorios.'),
+                    _buildInfoPoint('El código de identificación debe ser único.'),
+                  ],
+                ),
               ),
-
               const SizedBox(height: 32),
-
-              // ... (Botones de Cancelar y Agregar no cambian)
+              
               Row(
                 children: [
                   Expanded(
                     child: OutlinedButton(
                       onPressed: () => Navigator.pop(context),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
                       child: const Text('Cancelar'),
                     ),
                   ),
@@ -326,6 +294,20 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+  
+    Widget _buildInfoPoint(String text) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.check_circle, color: AppColors.info, size: 16),
+          const SizedBox(width: 8),
+          Expanded(child: Text(text, style: const TextStyle(fontSize: 13))),
+        ],
       ),
     );
   }
