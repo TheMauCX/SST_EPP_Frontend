@@ -8,7 +8,6 @@ class CatalogoEppModel {
   final TipoUso tipoUso;
   final int? vidaUtilMeses;
   final String? nivelProteccion;
-  final String? normasSeguridad; 
   final String? tallas;  
   final String? marca;
   final String? unidadMedida; 
@@ -25,7 +24,6 @@ class CatalogoEppModel {
     required this.tipoUso,
     this.vidaUtilMeses,
     this.nivelProteccion,
-    this.normasSeguridad,
     this.tallas,
     this.marca,
     this.unidadMedida,
@@ -45,7 +43,6 @@ class CatalogoEppModel {
           : TipoUso.DURADERO,
       vidaUtilMeses: json['vidaUtilMeses'],
       nivelProteccion: json['nivelProteccion'],
-      normasSeguridad: json['normasSeguridad'],
       tallas: json['tallas'],
       marca: json['marca'],
       unidadMedida: json['unidadMedida'],
@@ -68,7 +65,6 @@ class CatalogoEppModel {
       'tipoUso': tipoUso.name,
       if (vidaUtilMeses != null) 'vidaUtilMeses': vidaUtilMeses,
       if (nivelProteccion != null) 'nivelProteccion': nivelProteccion,
-      if (normasSeguridad != null) 'normasSeguridad': normasSeguridad,
       if (tallas != null) 'tallas': tallas,
       if (marca != null) 'marca': marca,
       if (unidadMedida != null) 'unidadMedida': unidadMedida,
@@ -84,7 +80,6 @@ class CatalogoEppModel {
     TipoUso? tipoUso,
     int? vidaUtilMeses,
     String? nivelProteccion,
-    String? normasSeguridad,
     String? tallas,
     String? marca,
     String? unidadMedida,
@@ -98,7 +93,6 @@ class CatalogoEppModel {
       tipoUso: tipoUso ?? this.tipoUso,
       vidaUtilMeses: vidaUtilMeses ?? this.vidaUtilMeses,
       nivelProteccion: nivelProteccion ?? this.nivelProteccion,
-      normasSeguridad: normasSeguridad ?? this.normasSeguridad,
       tallas: tallas ?? this.tallas,
       marca: marca ?? this.marca,
       unidadMedida: unidadMedida ?? this.unidadMedida,
