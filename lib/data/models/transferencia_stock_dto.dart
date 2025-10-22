@@ -15,8 +15,9 @@ class TransferenciaStockDTO {
 
   Map<String, dynamic> toJson() {
     return {
-      'inventarioCentralId': inventarioCentralId,
-      'areaDestinoId': areaDestinoId,
+      // ✅ CORRECCIÓN: Se cambió 'inventarioId' por 'eppId' para coincidir con el API.
+      'eppId': inventarioCentralId,
+      'areaId': areaDestinoId,
       'cantidad': cantidad,
       if (supervisorId != null) 'supervisorId': supervisorId,
       'motivo': motivo,
@@ -32,6 +33,8 @@ class CrearInventarioAreaDTO {
   final int cantidadMinima;
   final int? cantidadMaxima;
   final String? observaciones;
+  // ✅ CORRECCIÓN: Se añadió el estadoId que es requerido por el API.
+  final int estadoId;
 
   CrearInventarioAreaDTO({
     required this.eppId,
@@ -40,6 +43,7 @@ class CrearInventarioAreaDTO {
     required this.cantidadMinima,
     this.cantidadMaxima,
     this.observaciones,
+    required this.estadoId,
   });
 
   Map<String, dynamic> toJson() {
@@ -48,8 +52,10 @@ class CrearInventarioAreaDTO {
       'areaId': areaId,
       'cantidadActual': cantidadActual,
       'cantidadMinima': cantidadMinima,
+      // ✅ CORRECCIÓN: Se añade el estadoId al JSON.
+      'estadoId': estadoId,
       if (cantidadMaxima != null) 'cantidadMaxima': cantidadMaxima,
-      if (observaciones != null && observaciones!.isNotEmpty) 
+      if (observaciones != null && observaciones!.isNotEmpty)
         'observaciones': observaciones,
     };
   }
