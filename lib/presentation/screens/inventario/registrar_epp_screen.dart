@@ -151,7 +151,7 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // ... Banner informativo, Título, etc. no cambian ...
+            
 
               Row(
                 children: [
@@ -178,7 +178,130 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
                 label: 'Especificaciones Técnicas',
               ),
               const SizedBox(height: 16),
-              // ... (Tipo de Uso y Nivel de Protección)
+              
+              // Tipo de uso
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Tipo de Uso *',
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: RadioListTile<TipoUso>(
+                          title: const Text('Duradero'),
+                          subtitle: const Text(
+                            'Uso prolongado',
+                            style: TextStyle(fontSize: 11),
+                          ),
+                          value: TipoUso.DURADERO,
+                          groupValue: _tipoUso,
+                          onChanged: (value) {
+                            setState(() {
+                              _tipoUso = value!;
+                            });
+                          },
+                        ),
+                      ),
+                      Expanded(
+                        child: RadioListTile<TipoUso>(
+                          title: const Text('Consumible'),
+                          subtitle: const Text(
+                            'Uso único o limitado',
+                            style: TextStyle(fontSize: 11),
+                          ),
+                          value: TipoUso.CONSUMIBLE,
+                          groupValue: _tipoUso,
+                          onChanged: (value) {
+                            setState(() {
+                              _tipoUso = value!;
+                            });
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 16),
+
+              // Nivel de Protección
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Nivel de Protección *',
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<String>(
+                    value: _nivelProteccion,
+                    decoration: InputDecoration(
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      prefixIcon: const Icon(Icons.security),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 16,
+                      ),
+                    ),
+                    items: const [
+                      DropdownMenuItem(
+                        value: 'BAJO',
+                        child: Row(
+                          children: [
+                            Icon(Icons.shield, color: Colors.green, size: 20),
+                            SizedBox(width: 12),
+                            Text('Bajo'),
+                          ],
+                        ),
+                      ),
+                      DropdownMenuItem(
+                        value: 'MEDIO',
+                        child: Row(
+                          children: [
+                            Icon(Icons.shield, color: Colors.orange, size: 20),
+                            SizedBox(width: 12),
+                            Text('Medio'),
+                          ],
+                        ),
+                      ),
+                      DropdownMenuItem(
+                        value: 'ALTO',
+                        child: Row(
+                          children: [
+                            Icon(Icons.shield, color: Colors.red, size: 20),
+                            SizedBox(width: 12),
+                            Text('Alto'),
+                          ],
+                        ),
+                      ),
+                    ],
+                    onChanged: (value) {
+                      setState(() {
+                        _nivelProteccion = value;
+                      });
+                    },
+                    validator: (value) {
+                      if (value == null || value.isEmpty) {
+                        return 'Debe seleccionar un nivel de protección';
+                      }
+                      return null;
+                    },
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 16),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -312,4 +435,3 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
     );
   }
 }
-
