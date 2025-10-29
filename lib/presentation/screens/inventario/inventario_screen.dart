@@ -105,7 +105,7 @@ class _InventarioScreenState extends State<InventarioScreen> {
         ],
       ),
 
-      // ✅ BOTONES CON CONTROL DE ROLES
+      // BOTONES CON CONTROL DE ROLES
       floatingActionButton: Consumer<AuthProvider>(
         builder: (context, authProvider, _) {
           final userRole = RoleHelper.obtenerRolPrimario(authProvider.user?.roles);
@@ -357,7 +357,6 @@ class _InventarioScreenState extends State<InventarioScreen> {
                                       ),
                                     ),
 
-                                    // ✅ NUEVO: Mostrar estado
                                     if (item.estadoNombre != null) ...[
                                       const SizedBox(height: 4),
                                       Row(
@@ -386,14 +385,18 @@ class _InventarioScreenState extends State<InventarioScreen> {
                                     const SizedBox(height: 8),
                                     Row(
                                       children: [
-                                        _buildInfoChip(
-                                          'Stock: ${item.cantidadActual}',
-                                          _getStockColor(item),
+                                        Flexible(
+                                          child: _buildInfoChip(
+                                            'Stock: ${item.cantidadActual}',
+                                            _getStockColor(item),
+                                          ),
                                         ),
                                         const SizedBox(width: 8),
-                                        _buildInfoChip(
-                                          'Mín: ${item.cantidadMinima}',
-                                          Colors.grey,
+                                        Flexible(
+                                          child: _buildInfoChip(
+                                            'Mín: ${item.cantidadMinima}',
+                                            Colors.grey,
+                                          ),
                                         ),
                                       ],
                                     ),
@@ -603,6 +606,8 @@ class _InventarioScreenState extends State<InventarioScreen> {
           color: color,
           fontWeight: FontWeight.w500,
         ),
+        overflow: TextOverflow.ellipsis,
+        maxLines: 1,
       ),
     );
   }
@@ -613,7 +618,7 @@ class _InventarioScreenState extends State<InventarioScreen> {
     return AppColors.success;
   }
 
-  // ✅ DIÁLOGO DE CONFIRMACIÓN DE ELIMINACIÓN
+  // DIÁLOGO DE CONFIRMACIÓN DE ELIMINACIÓN
   void _confirmarEliminacion(BuildContext context, item) {
     showDialog(
       context: context,
@@ -697,7 +702,6 @@ class _InventarioScreenState extends State<InventarioScreen> {
       builder: (context) => AlertDialog(
         title: Row(
           children: [
-            // ✅ NUEVO: Icono con color del estado
             if (item.estadoId != null)
               Container(
                 padding: const EdgeInsets.all(8),
@@ -724,7 +728,6 @@ class _InventarioScreenState extends State<InventarioScreen> {
             children: [
               _buildDetailRow('Código', item.eppCodigoIdentificacion ?? 'N/A'),
 
-              // ✅ NUEVO: Mostrar estado
               if (item.estadoNombre != null) ...[
                 const Divider(),
                 _buildDetailRow('Estado', item.estadoNombre!),

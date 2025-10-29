@@ -518,7 +518,6 @@ class _CrearInventarioDialogState extends State<_CrearInventarioDialog> {
   final _cantidadMaximaController = TextEditingController();
   final _observacionesController = TextEditingController();
   int? _eppSeleccionado;
-  // ✅ CORRECCIÓN: Se añade variable para el estado seleccionado.
   int? _estadoSeleccionado;
 
   @override
@@ -526,7 +525,6 @@ class _CrearInventarioDialogState extends State<_CrearInventarioDialog> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<InventarioProvider>().cargarCatalogos();
-      // ✅ CORRECCIÓN: Se cargan los estados disponibles.
       context.read<EstadoEppProvider>().cargarEstados();
     });
   }
@@ -548,7 +546,6 @@ class _CrearInventarioDialogState extends State<_CrearInventarioDialog> {
       );
       return;
     }
-    // ✅ CORRECCIÓN: Se valida que se haya seleccionado un estado.
     if (_estadoSeleccionado == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Selecciona un estado')),
@@ -641,11 +638,17 @@ class _CrearInventarioDialogState extends State<_CrearInventarioDialog> {
                       decoration: const InputDecoration(
                           labelText: 'EPP *', border: OutlineInputBorder()),
                       value: _eppSeleccionado,
+                      isExpanded: true,
                       items: provider.catalogos.map((catalogo) {
                         return DropdownMenuItem(
                           value: catalogo.catalogoEppId,
+                          // ⬅️ CORRECCIÓN: Se quitó el `Flexible` que
+                          // envolvía al `Text`.
                           child: Text(
-                              '${catalogo.nombreEpp} (${catalogo.codigoIdentificacion})'),
+                            '${catalogo.nombreEpp} (${catalogo.codigoIdentificacion})',
+                            overflow: TextOverflow.ellipsis,
+                            maxLines: 1,
+                          ),
                         );
                       }).toList(),
                       onChanged: (value) {
@@ -659,8 +662,7 @@ class _CrearInventarioDialogState extends State<_CrearInventarioDialog> {
                 ),
 
                 const SizedBox(height: 16),
-
-                // ✅ CORRECCIÓN: Se añade el campo para seleccionar el estado.
+                
                 Consumer<EstadoEppProvider>(
                   builder: (context, provider, _) {
                     if (provider.estados.isEmpty) {
@@ -778,9 +780,6 @@ class _CrearInventarioDialogState extends State<_CrearInventarioDialog> {
   }
 }
 
-// (Imports y código anterior sin cambios...)
-
-// Diálogo para transferir stock
 class _TransferirStockDialog extends StatefulWidget {
   final int areaId;
 
@@ -794,7 +793,6 @@ class _TransferirStockDialogState extends State<_TransferirStockDialog> {
   final _formKey = GlobalKey<FormState>();
   final _cantidadController = TextEditingController();
   final _motivoController = TextEditingController();
-  // ✅ CORRECCIÓN: Guardamos el objeto completo para acceder a todos sus datos.
   InventarioCentralModel? _itemSeleccionado;
 
   @override
@@ -824,9 +822,6 @@ class _TransferirStockDialogState extends State<_TransferirStockDialog> {
     final areasProvider = context.read<AreasProvider>();
     final authProvider = context.read<AuthProvider>();
 
-    // ✅ CORRECCIÓN: Se usa el nombre de parámetro 'inventarioCentralId'
-    // pero se pasa el valor 'eppId' del item seleccionado, que es el ID
-    // que el DTO necesita para construir el JSON correcto.
     final success = await areasProvider.transferirStock(
       inventarioCentralId: _itemSeleccionado!.eppId,
       areaId: widget.areaId,
@@ -911,20 +906,23 @@ class _TransferirStockDialogState extends State<_TransferirStockDialog> {
                         ),
                       );
                     }
-
-                    // ✅ CORRECCIÓN: El Dropdown ahora maneja el objeto completo.
+                    
                     return DropdownButtonFormField<InventarioCentralModel>(
                       decoration: const InputDecoration(
                         labelText: 'EPP del Inventario Central *',
                         border: OutlineInputBorder(),
                       ),
+                      isExpanded: true,
                       value: _itemSeleccionado,
                       items: provider.inventario.map((inv) {
                         return DropdownMenuItem(
-                          // El valor de cada item es el objeto 'inv'
                           value: inv,
+                          // ⬅️ CORRECCIÓN: Se quitó el `Flexible` que
+                          // envolvía al `Text`.
                           child: Text(
                             '${inv.eppNombre} - Disp: ${inv.cantidadActual}',
+                            overflow: TextOverflow.ellipsis,
+                            maxLines: 1,
                           ),
                         );
                       }).toList(),
@@ -957,7 +955,6 @@ class _TransferirStockDialogState extends State<_TransferirStockDialog> {
                         int.parse(value) <= 0) {
                       return 'Ingresa un número válido > 0';
                     }
-                    // Opcional: Validar contra el stock disponible
                     if (_itemSeleccionado != null &&
                         int.parse(value) >
                             _itemSeleccionado!.cantidadActual) {
@@ -1010,8 +1007,4 @@ class _TransferirStockDialogState extends State<_TransferirStockDialog> {
     );
   }
 }
-
-
-
-
 
