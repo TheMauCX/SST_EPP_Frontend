@@ -1,5 +1,3 @@
-// lib/main.dart
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -11,11 +9,13 @@ import 'data/services/api_service.dart';
 import 'data/repositories/auth_repository.dart';
 import 'data/repositories/inventario_repository.dart';
 import 'data/repositories/areas_repository.dart';
+import 'data/repositories/estado_epp_repository.dart'; // ✅ NUEVO
 
 // Providers
 import 'presentation/providers/auth_provider.dart';
 import 'presentation/providers/inventario_provider.dart';
 import 'presentation/providers/areas_provider.dart';
+import 'presentation/providers/estado_epp_provider.dart'; // ✅ NUEVO
 
 // Screens
 import 'presentation/screens/auth/login_screen.dart';
@@ -47,6 +47,7 @@ class MyApp extends StatelessWidget {
     final authRepository = AuthRepository(apiService);
     final inventarioRepository = InventarioRepository(apiService);
     final areasRepository = AreasRepository(apiService);
+    final estadoEppRepository = EstadoEppRepository(apiService); // ✅ NUEVO
 
     return MultiProvider(
       providers: [
@@ -61,6 +62,10 @@ class MyApp extends StatelessWidget {
         // Areas Provider
         ChangeNotifierProvider(
           create: (_) => AreasProvider(areasRepository),
+        ),
+        // ✅ NUEVO: Estado EPP Provider
+        ChangeNotifierProvider(
+          create: (_) => EstadoEppProvider(estadoEppRepository),
         ),
       ],
       child: MaterialApp(
@@ -99,7 +104,6 @@ class MyApp extends StatelessWidget {
                 builder: (context) => const RegistrarInventarioScreen(),
               );
             case '/actualizar-inventario':
-              // Recibe el inventario como argumento
               final inventario = settings.arguments as InventarioCentralModel;
               return MaterialPageRoute(
                 builder: (context) => ActualizarInventarioScreen(
@@ -126,7 +130,7 @@ class MyApp extends StatelessWidget {
   }
 }
 
-// Auth Wrapper - Decide si mostrar login o home según el estado de autenticación
+// Auth Wrapper
 class AuthWrapper extends StatelessWidget {
   const AuthWrapper({super.key});
 
@@ -134,7 +138,6 @@ class AuthWrapper extends StatelessWidget {
   Widget build(BuildContext context) {
     return Consumer<AuthProvider>(
       builder: (context, authProvider, _) {
-        // Si está cargando, mostrar splash
         if (authProvider.status == AuthStatus.initial) {
           return const Scaffold(
             body: Center(
@@ -143,12 +146,10 @@ class AuthWrapper extends StatelessWidget {
           );
         }
 
-        // Si está autenticado, mostrar home
         if (authProvider.isAuthenticated) {
           return const HomeScreen();
         }
 
-        // Si no está autenticado, mostrar login
         return const LoginScreen();
       },
     );

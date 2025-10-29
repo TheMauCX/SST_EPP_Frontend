@@ -10,7 +10,7 @@ class AreasProvider extends ChangeNotifier {
   AreaModel? _areaSeleccionada;
   List<TrabajadorAreaModel> _trabajadores = [];
   List<InventarioAreaModel> _inventarioArea = [];
-  
+
   bool _isLoading = false;
   bool _isLoadingDetalle = false;
   bool _isProcessing = false;
@@ -34,9 +34,8 @@ class AreasProvider extends ChangeNotifier {
   int get totalAreas => _areas.length;
   int get totalTrabajadores => _trabajadores.length;
   int get totalEppsArea => _inventarioArea.length;
-  int get eppsStockBajo => _inventarioArea
-      .where((item) => item.necesitaReposicion)
-      .length;
+  int get eppsStockBajo =>
+      _inventarioArea.where((item) => item.necesitaReposicion).length;
 
   // Cargar todas las áreas activas
   Future<void> cargarAreas() async {
@@ -63,10 +62,8 @@ class AreasProvider extends ChangeNotifier {
       _errorMessage = null;
       notifyListeners();
 
-      // Cargar área
       _areaSeleccionada = await _repository.obtenerAreaPorId(areaId);
-      
-      // Cargar trabajadores e inventario en paralelo
+
       final results = await Future.wait([
         _repository.obtenerTrabajadoresArea(areaId),
         _repository.obtenerInventarioArea(areaId),
@@ -88,6 +85,7 @@ class AreasProvider extends ChangeNotifier {
   Future<bool> crearInventarioArea({
     required int areaId,
     required int eppId,
+    required int estadoId,
     required int cantidadActual,
     required int cantidadMinima,
     int? cantidadMaxima,
@@ -102,6 +100,7 @@ class AreasProvider extends ChangeNotifier {
       final dto = CrearInventarioAreaDTO(
         eppId: eppId,
         areaId: areaId,
+        estadoId: estadoId,
         cantidadActual: cantidadActual,
         cantidadMinima: cantidadMinima,
         cantidadMaxima: cantidadMaxima,
@@ -109,10 +108,9 @@ class AreasProvider extends ChangeNotifier {
       );
 
       final nuevoInventario = await _repository.crearInventarioArea(dto);
-      
+
       _successMessage = 'EPP asignado al área correctamente';
-      
-      // Agregar a la lista actual
+
       _inventarioArea.add(nuevoInventario);
 
       _isProcessing = false;
@@ -149,16 +147,17 @@ class AreasProvider extends ChangeNotifier {
       );
 
       final inventarioActualizado = await _repository.transferirStock(dto);
-      
+
       _successMessage = 'Stock transferido correctamente: $cantidad unidades';
-      
-      // Actualizar inventario en la lista
-      final index = _inventarioArea.indexWhere(
-        (item) => item.inventarioAreaId == inventarioActualizado.inventarioAreaId
-      );
-      
+
+      final index = _inventarioArea.indexWhere((item) =>
+          item.inventarioAreaId == inventarioActualizado.inventarioAreaId);
+
       if (index != -1) {
         _inventarioArea[index] = inventarioActualizado;
+      } else {
+        // Si el EPP no existía en el área, se añade
+        _inventarioArea.add(inventarioActualizado);
       }
 
       _isProcessing = false;
@@ -183,7 +182,6 @@ class AreasProvider extends ChangeNotifier {
     }
   }
 
-  // Limpiar selección
   void limpiarSeleccion() {
     _areaSeleccionada = null;
     _trabajadores = [];
@@ -191,53 +189,30 @@ class AreasProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  // Limpiar mensajes
   void clearMessages() {
     _errorMessage = null;
     _successMessage = null;
     notifyListeners();
   }
 
-  void clearError() {
-    _errorMessage = null;
-    notifyListeners();
-  }
-
-  void clearSuccess() {
-    _successMessage = null;
-    notifyListeners();
-  }
-
-  // Extraer mensaje de error limpio
   String _extractErrorMessage(String error) {
     String message = error.replaceAll('Exception: ', '');
     message = message.replaceAll('Error: ', '');
-    
-    if (message.contains('SocketException') || 
+    if (message.contains('SocketException') ||
         message.contains('XMLHttpRequest')) {
       return 'Error de conexión. Verifica que el servidor esté activo.';
     }
-    
     if (message.contains('Failed host lookup')) {
       return 'No se puede conectar al servidor. Verifica la URL.';
     }
-    
-    if (message.contains('404')) {
-      return 'Recurso no encontrado en el servidor.';
-    }
-    
+    if (message.contains('404')) return 'Recurso no encontrado en el servidor.';
     if (message.contains('401') || message.contains('Unauthorized')) {
       return 'Sesión expirada. Por favor inicia sesión nuevamente.';
     }
-    
     if (message.contains('403') || message.contains('Forbidden')) {
       return 'No tienes permisos para realizar esta acción.';
     }
-    
-    if (message.contains('500')) {
-      return 'Error interno del servidor. Intenta nuevamente.';
-    }
-    
+    if (message.contains('500')) return 'Error interno del servidor. Intenta nuevamente.';
     return message;
   }
 }

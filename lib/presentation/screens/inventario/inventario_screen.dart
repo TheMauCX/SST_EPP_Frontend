@@ -14,7 +14,7 @@ enum FiltroInventario {
 
 class InventarioScreen extends StatefulWidget {
   const InventarioScreen({Key? key}) : super(key: key);
-  
+
   @override
   State<InventarioScreen> createState() => _InventarioScreenState();
 }
@@ -22,7 +22,7 @@ class InventarioScreen extends StatefulWidget {
 class _InventarioScreenState extends State<InventarioScreen> {
   String _searchQuery = '';
   FiltroInventario _filtroActual = FiltroInventario.todos;
-  
+
   @override
   void initState() {
     super.initState();
@@ -30,10 +30,10 @@ class _InventarioScreenState extends State<InventarioScreen> {
       _cargarInventario();
     });
   }
-  
+
   void _cargarInventario() {
     final provider = context.read<InventarioProvider>();
-    
+
     switch (_filtroActual) {
       case FiltroInventario.todos:
         provider.cargarInventario();
@@ -46,7 +46,7 @@ class _InventarioScreenState extends State<InventarioScreen> {
         break;
     }
   }
-  
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -104,20 +104,20 @@ class _InventarioScreenState extends State<InventarioScreen> {
           ),
         ],
       ),
-      
+
       // ✅ BOTONES CON CONTROL DE ROLES
       floatingActionButton: Consumer<AuthProvider>(
         builder: (context, authProvider, _) {
           final userRole = RoleHelper.obtenerRolPrimario(authProvider.user?.roles);
-          
+
           final puedeCrearCatalogo = RoleHelper.puedeCrearEliminarCatalogo(userRole);
           final puedeAgregarInventario = RoleHelper.puedeAgregarInventario(userRole);
-          
+
           // Si no tiene permisos, no mostrar botones
           if (!puedeCrearCatalogo && !puedeAgregarInventario) {
             return const SizedBox.shrink();
           }
-          
+
           return Column(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
@@ -134,10 +134,10 @@ class _InventarioScreenState extends State<InventarioScreen> {
                   label: const Text('Nuevo EPP'),
                   backgroundColor: AppColors.info,
                 ),
-              
+
               if (puedeCrearCatalogo && puedeAgregarInventario)
                 const SizedBox(height: 16),
-              
+
               // Botón "Agregar a Inventario" - ADMIN, SUPERVISOR, JEFE_AREA
               if (puedeAgregarInventario)
                 FloatingActionButton.extended(
@@ -155,7 +155,7 @@ class _InventarioScreenState extends State<InventarioScreen> {
           );
         },
       ),
-      
+
       body: Column(
         children: [
           Container(
@@ -219,14 +219,13 @@ class _InventarioScreenState extends State<InventarioScreen> {
               ],
             ),
           ),
-          
           Expanded(
             child: Consumer<InventarioProvider>(
               builder: (context, provider, _) {
                 if (provider.isLoading) {
                   return const Center(child: CircularProgressIndicator());
                 }
-                
+
                 if (provider.errorMessage != null) {
                   return Center(
                     child: Column(
@@ -255,7 +254,7 @@ class _InventarioScreenState extends State<InventarioScreen> {
                     ),
                   );
                 }
-                
+
                 if (provider.inventario.isEmpty) {
                   return Center(
                     child: Column(
@@ -287,28 +286,28 @@ class _InventarioScreenState extends State<InventarioScreen> {
                     ),
                   );
                 }
-                
+
                 final inventarioFiltrado = _searchQuery.isEmpty
                     ? provider.inventario
                     : provider.inventario.where((item) {
                         final nombre = item.eppNombre?.toLowerCase() ?? '';
                         final codigo = item.eppCodigoIdentificacion?.toLowerCase() ?? '';
-                        return nombre.contains(_searchQuery) || 
+                        return nombre.contains(_searchQuery) ||
                                codigo.contains(_searchQuery);
                       }).toList();
-                
+
                 if (inventarioFiltrado.isEmpty) {
                   return const Center(
                     child: Text('No se encontraron resultados'),
                   );
                 }
-                
+
                 return ListView.builder(
                   padding: const EdgeInsets.all(16),
                   itemCount: inventarioFiltrado.length,
                   itemBuilder: (context, index) {
                     final item = inventarioFiltrado[index];
-                    
+
                     return Card(
                       margin: const EdgeInsets.only(bottom: 12),
                       elevation: 2,
@@ -337,9 +336,7 @@ class _InventarioScreenState extends State<InventarioScreen> {
                                   color: _getStockColor(item),
                                 ),
                               ),
-                              
                               const SizedBox(width: 16),
-                              
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -359,6 +356,33 @@ class _InventarioScreenState extends State<InventarioScreen> {
                                         color: Colors.grey[600],
                                       ),
                                     ),
+
+                                    // ✅ NUEVO: Mostrar estado
+                                    if (item.estadoNombre != null) ...[
+                                      const SizedBox(height: 4),
+                                      Row(
+                                        children: [
+                                          Container(
+                                            width: 8,
+                                            height: 8,
+                                            decoration: BoxDecoration(
+                                              color: item.estadoColor,
+                                              shape: BoxShape.circle,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            item.estadoNombre!,
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              color: item.estadoColor,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+
                                     const SizedBox(height: 8),
                                     Row(
                                       children: [
@@ -376,21 +400,20 @@ class _InventarioScreenState extends State<InventarioScreen> {
                                   ],
                                 ),
                               ),
-                              
-                              // ✅ BOTONES CON CONTROL DE ROLES
+
+                              // Botones de acción...
                               Consumer<AuthProvider>(
                                 builder: (context, authProvider, _) {
                                   final userRole = RoleHelper.obtenerRolPrimario(
                                     authProvider.user?.roles
                                   );
-                                  
+
                                   final puedeActualizar = RoleHelper.puedeActualizarInventario(userRole);
                                   final puedeEliminar = RoleHelper.puedeCrearEliminarCatalogo(userRole);
-                                  
+
                                   return Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      // Botón Editar - ADMIN y SUPERVISOR
                                       if (puedeActualizar)
                                         IconButton(
                                           icon: const Icon(Icons.edit),
@@ -405,14 +428,12 @@ class _InventarioScreenState extends State<InventarioScreen> {
                                                 ),
                                               ),
                                             );
-                                            
+
                                             if (result == true) {
                                               _cargarInventario();
                                             }
                                           },
                                         ),
-                                      
-                                      // Botón Eliminar - Solo ADMIN
                                       if (puedeEliminar)
                                         IconButton(
                                           icon: const Icon(Icons.delete),
@@ -424,9 +445,9 @@ class _InventarioScreenState extends State<InventarioScreen> {
                                   );
                                 },
                               ),
-                              
+
                               const SizedBox(width: 8),
-                              
+
                               Column(
                                 children: [
                                   Container(
@@ -468,7 +489,7 @@ class _InventarioScreenState extends State<InventarioScreen> {
       ),
     );
   }
-  
+
   IconData _getFiltroIcon() {
     switch (_filtroActual) {
       case FiltroInventario.todos:
@@ -479,7 +500,7 @@ class _InventarioScreenState extends State<InventarioScreen> {
         return Icons.check_circle;
     }
   }
-  
+
   String _getFiltroText() {
     switch (_filtroActual) {
       case FiltroInventario.todos:
@@ -490,7 +511,7 @@ class _InventarioScreenState extends State<InventarioScreen> {
         return 'Stock Adecuado';
     }
   }
-  
+
   Widget _buildQuickStats() {
     return Consumer<InventarioProvider>(
       builder: (context, provider, _) {
@@ -501,7 +522,7 @@ class _InventarioScreenState extends State<InventarioScreen> {
         final stockAdecuado = provider.inventario
             .where((i) => i.stockAdecuado)
             .length;
-        
+
         return Row(
           children: [
             Expanded(
@@ -535,7 +556,7 @@ class _InventarioScreenState extends State<InventarioScreen> {
       },
     );
   }
-  
+
   Widget _buildStatCard(String label, String value, IconData icon, Color color) {
     return Container(
       padding: const EdgeInsets.all(12),
@@ -567,7 +588,7 @@ class _InventarioScreenState extends State<InventarioScreen> {
       ),
     );
   }
-  
+
   Widget _buildInfoChip(String label, Color color) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -585,13 +606,13 @@ class _InventarioScreenState extends State<InventarioScreen> {
       ),
     );
   }
-  
+
   Color _getStockColor(item) {
     if (item.bajoBajoStock) return AppColors.error;
     if (item.medioBajoStock) return AppColors.warning;
     return AppColors.success;
   }
-  
+
   // ✅ DIÁLOGO DE CONFIRMACIÓN DE ELIMINACIÓN
   void _confirmarEliminacion(BuildContext context, item) {
     showDialog(
@@ -618,12 +639,12 @@ class _InventarioScreenState extends State<InventarioScreen> {
           ElevatedButton(
             onPressed: () async {
               Navigator.pop(context);
-              
+
               final provider = context.read<InventarioProvider>();
               final success = await provider.eliminarInventario(
                 item.inventarioCentralId!,
               );
-              
+
               if (mounted) {
                 if (success) {
                   ScaffoldMessenger.of(context).showSnackBar(
@@ -669,18 +690,58 @@ class _InventarioScreenState extends State<InventarioScreen> {
       ),
     );
   }
-  
+
   void _showDetailDialog(context, item) {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(item.eppNombre ?? 'EPP'),
+        title: Row(
+          children: [
+            // ✅ NUEVO: Icono con color del estado
+            if (item.estadoId != null)
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: item.estadoColor.withOpacity(0.2),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(
+                  Icons.circle,
+                  color: item.estadoColor,
+                  size: 20,
+                ),
+              ),
+            if (item.estadoId != null) const SizedBox(width: 12),
+            Expanded(
+              child: Text(item.eppNombre ?? 'EPP'),
+            ),
+          ],
+        ),
         content: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
               _buildDetailRow('Código', item.eppCodigoIdentificacion ?? 'N/A'),
+
+              // ✅ NUEVO: Mostrar estado
+              if (item.estadoNombre != null) ...[
+                const Divider(),
+                _buildDetailRow('Estado', item.estadoNombre!),
+                if (item.estadoDescripcion != null)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 140, top: 4),
+                    child: Text(
+                      item.estadoDescripcion!,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Colors.grey[600],
+                        fontStyle: FontStyle.italic,
+                      ),
+                    ),
+                  ),
+              ],
+
               const Divider(),
               _buildDetailRow('Cantidad Actual', '${item.cantidadActual}'),
               _buildDetailRow('Stock Mínimo', '${item.cantidadMinima}'),
@@ -710,18 +771,18 @@ class _InventarioScreenState extends State<InventarioScreen> {
                 _buildDetailRow('Observaciones', item.observaciones!),
               const Divider(),
               const SizedBox(height: 8),
-              
-              // ✅ BOTÓN EDITAR CON CONTROL DE ROLES
+
               Consumer<AuthProvider>(
                 builder: (context, authProvider, _) {
                   final userRole = RoleHelper.obtenerRolPrimario(
                     authProvider.user?.roles
                   );
                   final puedeActualizar = RoleHelper.puedeActualizarInventario(userRole);
+
                   if (!puedeActualizar) {
                     return const SizedBox.shrink();
                   }
-                  
+
                   return Center(
                     child: ElevatedButton.icon(
                       onPressed: () async {
@@ -734,7 +795,7 @@ class _InventarioScreenState extends State<InventarioScreen> {
                             ),
                           ),
                         );
-                        
+
                         if (result == true) {
                           _cargarInventario();
                         }
@@ -761,7 +822,7 @@ class _InventarioScreenState extends State<InventarioScreen> {
       ),
     );
   }
-  
+
   Widget _buildDetailRow(String label, String value) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),

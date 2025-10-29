@@ -18,26 +18,23 @@ class RegistrarEppScreen extends StatefulWidget {
 class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
   final _formKey = GlobalKey<FormState>();
 
-  // Controllers para Catálogo EPP (actualizados según backend)
+  // Controllers
   final _codigoController = TextEditingController();
   final _nombreController = TextEditingController();
-  final _descripcionController = TextEditingController();
-  final _categoriaController = TextEditingController(); // ✅ NUEVO
+  final _especificacionesController = TextEditingController();
   final _marcaController = TextEditingController();
-  final _tallasController = TextEditingController(); // ✅ CAMBIADO (plural)
-  final _normasSeguridadController = TextEditingController(); // ✅ NUEVO
-  final _vidaUtilController = TextEditingController();
-  final _observacionesController = TextEditingController(); // ✅ NUEVO
+  final _tallasController = TextEditingController();
+  final _vidaUtilMesesController = TextEditingController();
+  // ELIMINADO: _observacionesController
 
   TipoUso _tipoUso = TipoUso.DURADERO;
-  String? _nivelProteccion = 'BAJO'; // ✅ NUEVO
-  String? _unidadMedida = 'UNI'; // ✅ CAMBIADO a Dropdown
+  String? _nivelProteccion = 'BAJO';
+  String? _unidadMedida = 'UNI';
 
   @override
   void initState() {
     super.initState();
 
-    // ✅ VERIFICAR PERMISOS AL INICIAR
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final authProvider = context.read<AuthProvider>();
       final userRole = RoleHelper.obtenerRolPrimario(authProvider.user?.roles);
@@ -50,7 +47,7 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
                 Icon(Icons.error, color: Colors.white),
                 SizedBox(width: 12),
                 Expanded(
-                  child: Text('No tienes permisos para crear EPPs en el catálogo. Solo ADMINISTRADORES pueden realizar esta acción.'),
+                  child: Text('No tienes permisos para crear EPPs en el catálogo.'),
                 ),
               ],
             ),
@@ -67,14 +64,11 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
   void dispose() {
     _codigoController.dispose();
     _nombreController.dispose();
-    _descripcionController.dispose();
-    _categoriaController.dispose();
+    _especificacionesController.dispose();
     _marcaController.dispose();
     _tallasController.dispose();
-    _normasSeguridadController.dispose();
-    _vidaUtilController.dispose();
-    // El controller de unidad de medida se ha eliminado
-    _observacionesController.dispose();
+    _vidaUtilMesesController.dispose();
+    // ELIMINADO: _observacionesController.dispose();
     super.dispose();
   }
 
@@ -83,16 +77,12 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
 
     final provider = context.read<InventarioProvider>();
 
-    // Crear modelo según estructura del backend
     final catalogo = CatalogoEppModel(
       codigoIdentificacion: _codigoController.text.trim(),
       nombreEpp: _nombreController.text.trim(),
-      descripcion: _descripcionController.text.trim().isEmpty
+      especificacionesTecnicas: _especificacionesController.text.trim().isEmpty
           ? null
-          : _descripcionController.text.trim(),
-      categoria: _categoriaController.text.trim().isEmpty
-          ? null
-          : _categoriaController.text.trim(),
+          : _especificacionesController.text.trim(),
       tipoUso: _tipoUso,
       marca: _marcaController.text.trim().isEmpty
           ? null
@@ -100,17 +90,12 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
       tallas: _tallasController.text.trim().isEmpty
           ? null
           : _tallasController.text.trim(),
-      normasSeguridad: _normasSeguridadController.text.trim().isEmpty
+      vidaUtilMeses: _vidaUtilMesesController.text.isEmpty
           ? null
-          : _normasSeguridadController.text.trim(),
-      vidaUtilDias: _vidaUtilController.text.isEmpty
-          ? null
-          : int.tryParse(_vidaUtilController.text),
+          : int.tryParse(_vidaUtilMesesController.text),
       nivelProteccion: _nivelProteccion,
-      unidadMedida: _unidadMedida, // ✅ ACTUALIZADO para usar la variable de estado
-      observaciones: _observacionesController.text.trim().isEmpty
-          ? null
-          : _observacionesController.text.trim(),
+      unidadMedida: _unidadMedida,
+      // ELIMINADO: El campo observaciones ya no se envía
     );
 
     final catalogoCreado = await provider.crearCatalogo(catalogo);
@@ -158,39 +143,6 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
         title: const Text('Agregar EPP al Catálogo'),
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
-        actions: [
-          // ✅ MOSTRAR ICONO DE ADMIN
-          Consumer<AuthProvider>(
-            builder: (context, authProvider, _) {
-              if (authProvider.user?.isAdmin ?? false) {
-                return Padding(
-                  padding: const EdgeInsets.only(right: 16),
-                  child: Center(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.2),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.admin_panel_settings, size: 16),
-                          SizedBox(width: 4),
-                          Text('Admin', style: TextStyle(fontSize: 12)),
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-              }
-              return const SizedBox.shrink();
-            },
-          ),
-        ],
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
@@ -199,83 +151,7 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // ✅ BANNER INFORMATIVO DE ROL
-              Consumer<AuthProvider>(
-                builder: (context, authProvider, _) {
-                  return Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [
-                          AppColors.primary.withOpacity(0.1),
-                          AppColors.primary.withOpacity(0.05),
-                        ],
-                      ),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: AppColors.primary.withOpacity(0.3),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: AppColors.primary.withOpacity(0.2),
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(
-                            Icons.admin_panel_settings,
-                            color: AppColors.primary,
-                            size: 24,
-                          ),
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Creando como ${authProvider.user?.displayRole ?? "Administrador"}',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 15,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              const Text(
-                                'Solo ADMINISTRADORES pueden agregar EPPs al catálogo',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: Colors.black54,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-
-              const SizedBox(height: 24),
-
-              // Sección: Información del EPP
-              Text(
-                'Información del EPP',
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Este EPP estará disponible en el catálogo para ser agregado al inventario posteriormente.',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Colors.grey[600],
-                ),
-              ),
-              const SizedBox(height: 16),
+            
 
               Row(
                 children: [
@@ -283,16 +159,7 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
                     child: CustomTextField(
                       controller: _codigoController,
                       label: 'Código de Identificación *',
-                      hint: 'CASCO-001',
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return 'Campo requerido';
-                        }
-                        if (value.length < 3) {
-                          return 'Mínimo 3 caracteres';
-                        }
-                        return null;
-                      },
+                      validator: (value) => value == null || value.isEmpty ? 'Campo requerido' : null,
                     ),
                   ),
                   const SizedBox(width: 16),
@@ -300,40 +167,18 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
                     child: CustomTextField(
                       controller: _nombreController,
                       label: 'Nombre del EPP *',
-                      hint: 'Casco de Seguridad',
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return 'Campo requerido';
-                        }
-                        if (value.length < 3) {
-                          return 'Mínimo 3 caracteres';
-                        }
-                        return null;
-                      },
+                      validator: (value) => value == null || value.isEmpty ? 'Campo requerido' : null,
                     ),
                   ),
                 ],
               ),
-
               const SizedBox(height: 16),
-
               CustomTextField(
-                controller: _descripcionController,
-                label: 'Descripción',
-                hint: 'Descripción detallada del EPP',
+                controller: _especificacionesController,
+                label: 'Especificaciones Técnicas',
               ),
-
               const SizedBox(height: 16),
-
-              // ✅ NUEVO: Categoría
-              CustomTextField(
-                controller: _categoriaController,
-                label: 'Categoría',
-                hint: 'Protección de Cabeza',
-              ),
-
-              const SizedBox(height: 16),
-
+              
               // Tipo de uso
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -386,7 +231,7 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
 
               const SizedBox(height: 16),
 
-              // ✅ NUEVO: Nivel de Protección
+              // Nivel de Protección
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -457,7 +302,6 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
               ),
 
               const SizedBox(height: 16),
-
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -465,11 +309,9 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
                     child: CustomTextField(
                       controller: _marcaController,
                       label: 'Marca',
-                      hint: '3M',
                     ),
                   ),
                   const SizedBox(width: 16),
-                  // ✅ WIDGET ACTUALIZADO
                   Expanded(
                     child: DropdownButtonFormField<String>(
                       value: _unidadMedida,
@@ -478,29 +320,19 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        prefixIcon: const Icon(Icons.widgets_outlined),
                       ),
-                      items: [
-                        'UNI', 'PAR', 'CAJA', 'SET', 'KIT', 'ROLLO', 
-                        'PAQUETE', 'METRO', 'LITRO'
-                      ].map((String value) {
-                        return DropdownMenuItem<String>(
-                          value: value,
-                          child: Text(value),
-                        );
-                      }).toList(),
-                      onChanged: (value) {
-                        setState(() {
-                          _unidadMedida = value;
-                        });
-                      },
+                      items: ['UNI', 'PAR', 'CAJA', 'SET', 'KIT']
+                          .map((label) => DropdownMenuItem(
+                                child: Text(label),
+                                value: label,
+                              ))
+                          .toList(),
+                      onChanged: (value) => setState(() => _unidadMedida = value),
                     ),
                   ),
                 ],
               ),
-
               const SizedBox(height: 16),
-
               Row(
                 children: [
                   Expanded(
@@ -513,103 +345,47 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
                   const SizedBox(width: 16),
                   Expanded(
                     child: CustomTextField(
-                      controller: _vidaUtilController,
-                      label: 'Vida Útil (días)',
-                      hint: '365',
+                      controller: _vidaUtilMesesController,
+                      label: 'Vida Útil (meses)',
                       keyboardType: TextInputType.number,
-                      validator: (value) {
-                        if (value != null && value.isNotEmpty) {
-                          if (int.tryParse(value) == null) {
-                            return 'Debe ser un número';
-                          }
-                          if (int.parse(value) <= 0) {
-                            return 'Debe ser mayor a 0';
-                          }
-                        }
-                        return null;
-                      },
                     ),
                   ),
                 ],
               ),
-
+              
               const SizedBox(height: 16),
 
-              // ✅ NUEVO: Normas de Seguridad
-              CustomTextField(
-                controller: _normasSeguridadController,
-                label: 'Normas de Seguridad',
-                hint: 'ANSI Z89.1, EN 397',
-              ),
-
-              const SizedBox(height: 16),
-
-              // ✅ NUEVO: Observaciones
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Observaciones',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: _observacionesController,
-                    decoration: InputDecoration(
-                      hintText: 'Notas adicionales del EPP...',
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      contentPadding: const EdgeInsets.all(16),
-                    ),
-                    maxLines: 3,
-                    maxLength: 500,
-                  ),
-                ],
-              ),
-
+              // ELIMINADO: El campo de texto de observaciones ya no está aquí.
+              
               const SizedBox(height: 24),
-
-              // ✅ INFORMACIÓN ADICIONAL
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   color: AppColors.info.withOpacity(0.1),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: AppColors.info.withOpacity(0.3),
-                  ),
+                  border: Border.all(color: AppColors.info.withOpacity(0.3)),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+                   children: [
                     const Row(
                       children: [
                         Icon(Icons.info_outline, color: AppColors.info, size: 20),
                         SizedBox(width: 8),
                         Text(
                           'Información Importante',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14,
-                          ),
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                         ),
                       ],
                     ),
                     const SizedBox(height: 12),
-                    _buildInfoPoint('Los campos marcados con * son obligatorios'),
-                    _buildInfoPoint('El código de identificación debe ser único'),
-                    _buildInfoPoint('Este EPP estará disponible para agregarse al inventario'),
-                    _buildInfoPoint('Puedes editar esta información posteriormente'),
+                    _buildInfoPoint('Los campos marcados con * son obligatorios.'),
+                    _buildInfoPoint('El código de identificación debe ser único.'),
                   ],
                 ),
               ),
-
               const SizedBox(height: 32),
-
-              // Botones
+              
               Row(
                 children: [
                   Expanded(
@@ -617,7 +393,6 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
                       onPressed: () => Navigator.pop(context),
                       style: OutlinedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(vertical: 16),
-                        side: const BorderSide(color: AppColors.border),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
@@ -631,9 +406,7 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
                     child: Consumer<InventarioProvider>(
                       builder: (context, provider, _) {
                         return CustomButton(
-                          text: provider.isLoading
-                              ? 'Agregando...'
-                              : 'Agregar al Catálogo',
+                          text: provider.isLoading ? 'Agregando...' : 'Agregar al Catálogo',
                           onPressed: provider.isLoading ? null : _handleSubmit,
                         );
                       },
@@ -647,25 +420,16 @@ class _RegistrarEppScreenState extends State<RegistrarEppScreen> {
       ),
     );
   }
-
-  Widget _buildInfoPoint(String text) {
+  
+    Widget _buildInfoPoint(String text) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(
-            Icons.check_circle,
-            color: AppColors.info,
-            size: 16,
-          ),
+          const Icon(Icons.check_circle, color: AppColors.info, size: 16),
           const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              text,
-              style: const TextStyle(fontSize: 13),
-            ),
-          ),
+          Expanded(child: Text(text, style: const TextStyle(fontSize: 13))),
         ],
       ),
     );

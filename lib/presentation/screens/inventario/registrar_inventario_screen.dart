@@ -4,21 +4,24 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/role_helper.dart';
 import '../../../data/models/catalogo_epp_model.dart';
 import '../../../data/models/inventario_central_model.dart';
+import '../../../data/models/estado_epp_model.dart';
 import '../../providers/inventario_provider.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/estado_epp_provider.dart';
 import '../../widgets/custom_text_field.dart';
 import '../../widgets/custom_button.dart';
 
 class RegistrarInventarioScreen extends StatefulWidget {
   const RegistrarInventarioScreen({Key? key}) : super(key: key);
-  
+
   @override
-  State<RegistrarInventarioScreen> createState() => _RegistrarInventarioScreenState();
+  State<RegistrarInventarioScreen> createState() =>
+      _RegistrarInventarioScreenState();
 }
 
 class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
   final _formKey = GlobalKey<FormState>();
-  
+
   // Controllers
   final _cantidadController = TextEditingController();
   final _stockMinimoController = TextEditingController();
@@ -28,20 +31,20 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
   final _costoUnitarioController = TextEditingController();
   final _proveedorController = TextEditingController();
   final _observacionesController = TextEditingController();
-  
+
   CatalogoEppModel? _catalogoSeleccionado;
+  EstadoEppModel? _estadoSeleccionado; // ✅ NUEVO
   DateTime? _fechaAdquisicion = DateTime.now();
   DateTime? _fechaVencimiento;
-  
+
   @override
   void initState() {
     super.initState();
-    
-    // ✅ VERIFICAR PERMISOS AL INICIAR
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final authProvider = context.read<AuthProvider>();
       final userRole = RoleHelper.obtenerRolPrimario(authProvider.user?.roles);
-      
+
       if (!RoleHelper.puedeAgregarInventario(userRole)) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -52,11 +55,12 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
         Navigator.pop(context);
         return;
       }
-      
+
       context.read<InventarioProvider>().cargarCatalogos();
+      context.read<EstadoEppProvider>().cargarEstados(); // ✅ NUEVO
     });
   }
-  
+
   @override
   void dispose() {
     _cantidadController.dispose();
@@ -69,10 +73,10 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
     _observacionesController.dispose();
     super.dispose();
   }
-  
+
   Future<void> _handleSubmit() async {
     if (!_formKey.currentState!.validate()) return;
-    
+
     if (_catalogoSeleccionado == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -82,35 +86,48 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
       );
       return;
     }
-    
-    // Verificar ID válido
-    if (_catalogoSeleccionado!.catalogoEppId == null || 
-        _catalogoSeleccionado!.catalogoEppId! <= 0) {
+
+    // ✅ NUEVO: Validar estado
+    if (_estadoSeleccionado == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('El EPP seleccionado no tiene ID válido (ID: ${_catalogoSeleccionado!.catalogoEppId})'),
+        const SnackBar(
+          content: Text('Debe seleccionar un estado para el EPP'),
           backgroundColor: AppColors.error,
         ),
       );
       return;
     }
-    
+
+    if (_catalogoSeleccionado!.catalogoEppId == null ||
+        _catalogoSeleccionado!.catalogoEppId! <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'El EPP seleccionado no tiene ID válido (ID: ${_catalogoSeleccionado!.catalogoEppId})',
+          ),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return;
+    }
+
     final provider = context.read<InventarioProvider>();
-    
+
     final inventario = InventarioCentralModel(
       eppId: _catalogoSeleccionado!.catalogoEppId!,
+      estadoId: _estadoSeleccionado!.estadoId, // ✅ NUEVO
       eppNombre: _catalogoSeleccionado!.nombreEpp,
       eppCodigoIdentificacion: _catalogoSeleccionado!.codigoIdentificacion,
       cantidadActual: int.parse(_cantidadController.text),
       cantidadMinima: int.parse(_stockMinimoController.text),
-      cantidadMaxima: _stockMaximoController.text.isEmpty 
-          ? null 
+      cantidadMaxima: _stockMaximoController.text.isEmpty
+          ? null
           : int.tryParse(_stockMaximoController.text),
-      ubicacionBodega: _ubicacionController.text.trim().isEmpty 
-          ? null 
+      ubicacionBodega: _ubicacionController.text.trim().isEmpty
+          ? null
           : _ubicacionController.text.trim(),
-      lote: _loteController.text.trim().isEmpty 
-          ? null 
+      lote: _loteController.text.trim().isEmpty
+          ? null
           : _loteController.text.trim(),
       fechaAdquisicion: _fechaAdquisicion,
       fechaVencimiento: _fechaVencimiento,
@@ -124,9 +141,9 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
           ? null
           : _observacionesController.text.trim(),
     );
-    
+
     final success = await provider.registrarInventario(inventario);
-    
+
     if (mounted) {
       if (success) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -162,7 +179,7 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
       }
     }
   }
-  
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -178,24 +195,28 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // ✅ MOSTRAR ROL DEL USUARIO
               Consumer<AuthProvider>(
                 builder: (context, authProvider, _) {
-                  final userRole = RoleHelper.obtenerRolPrimario(authProvider.user?.roles);
                   return Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
                       color: AppColors.info.withOpacity(0.1),
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: AppColors.info.withOpacity(0.3)),
+                      border: Border.all(
+                        color: AppColors.info.withOpacity(0.3),
+                      ),
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.info_outline, color: AppColors.info, size: 20),
+                        const Icon(
+                          Icons.info_outline,
+                          color: AppColors.info,
+                          size: 20,
+                        ),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
-                            'Registrando como: ${authProvider.user?.displayRole ?? userRole ?? "Usuario"}',
+                            'Registrando como: ${authProvider.user?.displayRole ?? "Usuario"}',
                             style: const TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w500,
@@ -207,33 +228,31 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
                   );
                 },
               ),
-              
+
               const SizedBox(height: 24),
-              
+
               Text(
                 'Agregar EPP al Inventario Central',
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 24),
-              
-              // Selector de EPP del catálogo
+
+              // Selector de EPP
               Text(
                 'EPP del Catálogo *',
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w500,
-                ),
+                style: Theme.of(
+                  context,
+                ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
               ),
               const SizedBox(height: 8),
               Consumer<InventarioProvider>(
                 builder: (context, provider, _) {
                   if (provider.isLoading) {
-                    return const Center(
-                      child: CircularProgressIndicator(),
-                    );
+                    return const Center(child: CircularProgressIndicator());
                   }
-                  
+
                   if (provider.catalogos.isEmpty) {
                     return Card(
                       child: Padding(
@@ -245,25 +264,28 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
                               style: TextStyle(color: AppColors.error),
                             ),
                             const SizedBox(height: 8),
-                            
-                            // ✅ SOLO MOSTRAR BOTÓN SI TIENE PERMISOS
                             Consumer<AuthProvider>(
                               builder: (context, authProvider, _) {
                                 final userRole = RoleHelper.obtenerRolPrimario(
-                                  authProvider.user?.roles
+                                  authProvider.user?.roles,
                                 );
-                                
-                                if (!RoleHelper.puedeCrearEliminarCatalogo(userRole)) {
+
+                                if (!RoleHelper.puedeCrearEliminarCatalogo(
+                                  userRole,
+                                )) {
                                   return const Text(
                                     'Contacta al administrador para crear EPPs en el catálogo.',
                                     style: TextStyle(fontSize: 12),
                                     textAlign: TextAlign.center,
                                   );
                                 }
-                                
+
                                 return TextButton(
                                   onPressed: () {
-                                    Navigator.pushNamed(context, '/registrar-epp');
+                                    Navigator.pushNamed(
+                                      context,
+                                      '/registrar-epp',
+                                    );
                                   },
                                   child: const Text('Crear EPP en Catálogo'),
                                 );
@@ -274,7 +296,7 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
                       ),
                     );
                   }
-                  
+
                   return DropdownButtonFormField<CatalogoEppModel>(
                     value: _catalogoSeleccionado,
                     decoration: InputDecoration(
@@ -322,9 +344,109 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
                   );
                 },
               ),
-              
+
               const SizedBox(height: 24),
-              
+
+              // ✅ NUEVO: Selector de Estado
+              Text(
+                'Estado del EPP *',
+                style: Theme.of(
+                  context,
+                ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+              ),
+              const SizedBox(height: 8),
+              Consumer<EstadoEppProvider>(
+                builder: (context, estadoProvider, _) {
+                  if (estadoProvider.isLoading) {
+                    return const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(16),
+                        child: CircularProgressIndicator(),
+                      ),
+                    );
+                  }
+
+                  // Filtrar solo estados usables (NUEVO y USADO)
+                  final estadosUsables = estadoProvider.estadosUsables;
+
+                  if (estadosUsables.isEmpty) {
+                    return Card(
+                      color: AppColors.warning.withOpacity(0.1),
+                      child: const Padding(
+                        padding: EdgeInsets.all(16),
+                        child: Text(
+                          'No hay estados disponibles. Contacta al administrador.',
+                          style: TextStyle(color: AppColors.warning),
+                        ),
+                      ),
+                    );
+                  }
+
+                  return DropdownButtonFormField<EstadoEppModel>(
+                    value: _estadoSeleccionado,
+                    decoration: InputDecoration(
+                      hintText: 'Seleccione el estado',
+                      prefixIcon: const Icon(Icons.label_outline),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    items: estadosUsables.map((estado) {
+                      return DropdownMenuItem(
+                        value: estado,
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 16,
+                              height: 16,
+                              decoration: BoxDecoration(
+                                color: estado.color,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  estado.nombre,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                Text(
+                                  estado.descripcion,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: Colors.grey[600],
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      );
+                    }).toList(),
+                    onChanged: (value) {
+                      setState(() {
+                        _estadoSeleccionado = value;
+                      });
+                    },
+                    validator: (value) {
+                      if (value == null) {
+                        return 'Debe seleccionar un estado';
+                      }
+                      return null;
+                    },
+                  );
+                },
+              ),
+
+              const SizedBox(height: 24),
+
               // Información del EPP seleccionado
               if (_catalogoSeleccionado != null) ...[
                 Card(
@@ -336,34 +458,40 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
                       children: [
                         Text(
                           'Información del EPP',
-                          style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
+                          style: Theme.of(context).textTheme.titleSmall
+                              ?.copyWith(fontWeight: FontWeight.bold),
                         ),
                         const SizedBox(height: 12),
-                        _buildInfoRow('Nombre', _catalogoSeleccionado!.nombreEpp),
-                        _buildInfoRow('Código', _catalogoSeleccionado!.codigoIdentificacion),
-                        _buildInfoRow('Tipo', _catalogoSeleccionado!.tipoUso.name),
+                        _buildInfoRow(
+                          'Nombre',
+                          _catalogoSeleccionado!.nombreEpp,
+                        ),
+                        _buildInfoRow(
+                          'Código',
+                          _catalogoSeleccionado!.codigoIdentificacion,
+                        ),
+                        _buildInfoRow(
+                          'Tipo',
+                          _catalogoSeleccionado!.tipoUso.name,
+                        ),
                         if (_catalogoSeleccionado!.marca != null)
                           _buildInfoRow('Marca', _catalogoSeleccionado!.marca!),
-                        if (_catalogoSeleccionado!.categoria != null)
-                          _buildInfoRow('Categoría', _catalogoSeleccionado!.categoria!),
                       ],
                     ),
                   ),
                 ),
                 const SizedBox(height: 24),
               ],
-              
+
               // Cantidades
               Text(
                 'Cantidades de Stock',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 16),
-              
+
               Row(
                 children: [
                   Expanded(
@@ -403,27 +531,27 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
                   ),
                 ],
               ),
-              
+
               const SizedBox(height: 16),
-              
+
               CustomTextField(
                 controller: _stockMaximoController,
                 label: 'Stock Máximo',
                 hint: '200',
                 keyboardType: TextInputType.number,
               ),
-              
+
               const SizedBox(height: 24),
-              
+
               // Información Financiera
               Text(
                 'Información Financiera',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 16),
-              
+
               Row(
                 children: [
                   Expanded(
@@ -444,43 +572,43 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
                   ),
                 ],
               ),
-              
+
               const SizedBox(height: 24),
-              
+
               // Ubicación y Lote
               Text(
                 'Ubicación y Trazabilidad',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 16),
-              
+
               CustomTextField(
                 controller: _ubicacionController,
                 label: 'Ubicación en Bodega',
                 hint: 'Estante A-3',
               ),
-              
+
               const SizedBox(height: 16),
-              
+
               CustomTextField(
                 controller: _loteController,
                 label: 'Lote',
                 hint: 'LOTE-2025-001',
               ),
-              
+
               const SizedBox(height: 24),
-              
+
               // Fechas
               Text(
                 'Fechas',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 16),
-              
+
               Row(
                 children: [
                   Expanded(
@@ -489,9 +617,8 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
                       children: [
                         Text(
                           'Fecha de Adquisición',
-                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w500,
-                          ),
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(fontWeight: FontWeight.w500),
                         ),
                         const SizedBox(height: 8),
                         InkWell(
@@ -537,9 +664,8 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
                       children: [
                         Text(
                           'Fecha de Vencimiento',
-                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w500,
-                          ),
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(fontWeight: FontWeight.w500),
                         ),
                         const SizedBox(height: 8),
                         InkWell(
@@ -580,18 +706,18 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
                   ),
                 ],
               ),
-              
+
               const SizedBox(height: 24),
-              
+
               // Observaciones
               Text(
                 'Observaciones',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 16),
-              
+
               TextField(
                 controller: _observacionesController,
                 decoration: InputDecoration(
@@ -603,9 +729,9 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
                 ),
                 maxLines: 3,
               ),
-              
+
               const SizedBox(height: 32),
-              
+
               // Botones
               Row(
                 children: [
@@ -628,8 +754,8 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
                     child: Consumer<InventarioProvider>(
                       builder: (context, provider, _) {
                         return CustomButton(
-                          text: provider.isLoading 
-                              ? 'Registrando...' 
+                          text: provider.isLoading
+                              ? 'Registrando...'
                               : 'Registrar Inventario',
                           onPressed: provider.isLoading ? null : _handleSubmit,
                         );
@@ -644,7 +770,7 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
       ),
     );
   }
-  
+
   Widget _buildInfoRow(String label, String value) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -654,18 +780,10 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
             width: 80,
             child: Text(
               '$label:',
-              style: const TextStyle(
-                fontWeight: FontWeight.w600,
-                fontSize: 13,
-              ),
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
             ),
           ),
-          Expanded(
-            child: Text(
-              value,
-              style: const TextStyle(fontSize: 13),
-            ),
-          ),
+          Expanded(child: Text(value, style: const TextStyle(fontSize: 13))),
         ],
       ),
     );
