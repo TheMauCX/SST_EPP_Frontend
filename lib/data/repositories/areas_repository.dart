@@ -69,6 +69,20 @@ class AreasRepository {
       throw Exception('Error al crear inventario de área: ${e.toString()}');
     }
   }
+  
+  // Crear nueva área
+  // POST /api/v1/areas
+  Future<AreaModel> crearArea(Map<String, dynamic> areaData) async {
+    try {
+      final response = await _apiService.post(
+        '/areas',
+        data: areaData,
+      );
+      return AreaModel.fromJson(response.data);
+    } catch (e) {
+      throw Exception('Error al crear área: ${e.toString()}');
+    }
+  }
 
   // Transferir stock de inventario central a área
   // POST /api/v1/inventario-area/transferir

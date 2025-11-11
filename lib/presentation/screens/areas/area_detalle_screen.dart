@@ -1,15 +1,14 @@
-// lib/presentation/screens/areas/area_detalle_screen.dart
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:sst_epp_web/data/models/inventario_central_model.dart';
 import '../../providers/areas_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/inventario_provider.dart';
 import '../../providers/estado_epp_provider.dart';
 import '../../../data/models/area_model.dart';
+import '../../../data/models/inventario_central_model.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/role_helper.dart';
+import 'widgets/registrar_trabajador_dialog.dart'; // ✅ IMPORTANTE
 
 class AreaDetalleScreen extends StatefulWidget {
   final int areaId;
@@ -68,6 +67,7 @@ class _AreaDetalleScreenState extends State<AreaDetalleScreen>
           }
 
           if (provider.errorMessage != null) {
+            // ✅ AQUÍ SE USA _ErrorView
             return _ErrorView(
               message: provider.errorMessage!,
               onRetry: () => provider.seleccionarArea(widget.areaId),
@@ -89,7 +89,8 @@ class _AreaDetalleScreenState extends State<AreaDetalleScreen>
                   controller: _tabController,
                   children: [
                     _InventarioTab(areaId: widget.areaId, provider: provider),
-                    _TrabajadoresTab(provider: provider),
+                    // ✅ PASAMOS EL areaId AQUÍ
+                    _TrabajadoresTab(areaId: widget.areaId, provider: provider),
                   ],
                 ),
               ),
@@ -262,7 +263,7 @@ class _InventarioTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final authProvider = context.read<AuthProvider>();
-    final userRole = authProvider.currentUser?.primaryRole;
+    final userRole = RoleHelper.obtenerRolPrimario(authProvider.user?.roles);
 
     final puedeCrearInventario = RoleHelper.puedeAgregarInventario(userRole);
     final puedeTransferir = RoleHelper.puedeActualizarInventario(userRole);
@@ -415,60 +416,120 @@ class _EmptyInventory extends StatelessWidget {
   }
 }
 
+// ✅ _TrabajadoresTab ACTUALIZADO
 class _TrabajadoresTab extends StatelessWidget {
+  final int areaId;
   final AreasProvider provider;
-  const _TrabajadoresTab({required this.provider});
+
+  const _TrabajadoresTab({
+    super.key,
+    required this.areaId,
+    required this.provider,
+  });
 
   @override
   Widget build(BuildContext context) {
-    if (provider.trabajadores.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.person_off_outlined, size: 64, color: Colors.grey[400]),
-            const SizedBox(height: 16),
-            Text('No hay trabajadores en esta área', style: TextStyle(fontSize: 16, color: Colors.grey[600])),
-          ],
-        ),
-      );
-    }
+    final authProvider = context.read<AuthProvider>();
+    final userRole = RoleHelper.obtenerRolPrimario(authProvider.user?.roles);
+    final puedeGestionar = RoleHelper.puedeGestionarTrabajadores(userRole);
 
-    return ListView.builder(
-      padding: const EdgeInsets.all(16),
-      itemCount: provider.trabajadores.length,
-      itemBuilder: (context, index) {
-        final trabajador = provider.trabajadores[index];
-        return Card(
-          margin: const EdgeInsets.only(bottom: 12),
-          child: ListTile(
-            leading: CircleAvatar(
-              backgroundColor: AppColors.primary.withOpacity(0.1),
-              child: Text(
-                trabajador.nombres[0] + trabajador.apellidos[0],
-                style: const TextStyle(
-                    color: AppColors.primary, fontWeight: FontWeight.bold),
-              ),
-            ),
-            title: Text(trabajador.nombreCompleto, style: const TextStyle(fontWeight: FontWeight.w600)),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    return Column(
+      children: [
+        // BOTÓN DE AGREGAR (Visible solo si tiene permisos)
+        if (puedeGestionar)
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
               children: [
-                Text('DNI: ${trabajador.dni}'),
-                if (trabajador.puesto != null) Text('Puesto: ${trabajador.puesto}'),
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: () => _mostrarDialogoRegistro(context),
+                    icon: const Icon(Icons.person_add_alt_1),
+                    label: const Text('Agregar Trabajador'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.info,
+                      foregroundColor: Colors.white,
+                    ),
+                  ),
+                ),
               ],
             ),
-            trailing: Icon(
-              trabajador.activo ? Icons.check_circle : Icons.cancel,
-              color: trabajador.activo ? AppColors.success : AppColors.error,
-            ),
           ),
-        );
-      },
+
+        Expanded(
+          child: provider.trabajadores.isEmpty
+              ? _buildEmptyState()
+              : ListView.builder(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  itemCount: provider.trabajadores.length,
+                  itemBuilder: (context, index) {
+                    final trabajador = provider.trabajadores[index];
+                    return Card(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      child: ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor: AppColors.info.withOpacity(0.1),
+                          child: Text(
+                            trabajador.nombres[0] + trabajador.apellidos[0],
+                            style: const TextStyle(
+                                color: AppColors.info,
+                                fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        title: Text(trabajador.nombreCompleto,
+                            style:
+                                const TextStyle(fontWeight: FontWeight.w600)),
+                        subtitle: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('DNI: ${trabajador.dni}'),
+                            if (trabajador.puesto != null)
+                              Text('Puesto: ${trabajador.puesto}'),
+                          ],
+                        ),
+                        trailing: Icon(
+                          trabajador.activo ? Icons.check_circle : Icons.cancel,
+                          color: trabajador.activo
+                              ? AppColors.success
+                              : AppColors.disabled,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
     );
+  }
+
+  Widget _buildEmptyState() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.person_off_outlined, size: 64, color: Colors.grey[400]),
+          const SizedBox(height: 16),
+          Text('No hay trabajadores en esta área',
+              style: TextStyle(fontSize: 16, color: Colors.grey[600])),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _mostrarDialogoRegistro(BuildContext context) async {
+    final result = await showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => RegistrarTrabajadorDialog(areaId: areaId),
+    );
+
+    if (result == true && context.mounted) {
+      context.read<AreasProvider>().seleccionarArea(areaId);
+    }
   }
 }
 
+// ✅ CLASE RESTAURADA: _ErrorView
 class _ErrorView extends StatelessWidget {
   final String message;
   final VoidCallback onRetry;
@@ -618,7 +679,8 @@ class _CrearInventarioDialogState extends State<_CrearInventarioDialog> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Asignar EPP al Área', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                const Text('Asignar EPP al Área',
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 8),
                 Text(
                   'Registra un nuevo EPP en el inventario de esta área',
@@ -642,8 +704,6 @@ class _CrearInventarioDialogState extends State<_CrearInventarioDialog> {
                       items: provider.catalogos.map((catalogo) {
                         return DropdownMenuItem(
                           value: catalogo.catalogoEppId,
-                          // ⬅️ CORRECCIÓN: Se quitó el `Flexible` que
-                          // envolvía al `Text`.
                           child: Text(
                             '${catalogo.nombreEpp} (${catalogo.codigoIdentificacion})',
                             overflow: TextOverflow.ellipsis,
@@ -656,13 +716,12 @@ class _CrearInventarioDialogState extends State<_CrearInventarioDialog> {
                           _eppSeleccionado = value;
                         });
                       },
-                      validator: (value) => value == null ? 'Selecciona un EPP' : null,
+                      validator: (value) =>
+                          value == null ? 'Selecciona un EPP' : null,
                     );
                   },
                 ),
-
                 const SizedBox(height: 16),
-                
                 Consumer<EstadoEppProvider>(
                   builder: (context, provider, _) {
                     if (provider.estados.isEmpty) {
@@ -670,7 +729,8 @@ class _CrearInventarioDialogState extends State<_CrearInventarioDialog> {
                     }
                     return DropdownButtonFormField<int>(
                       decoration: const InputDecoration(
-                          labelText: 'Estado Inicial *', border: OutlineInputBorder()),
+                          labelText: 'Estado Inicial *',
+                          border: OutlineInputBorder()),
                       value: _estadoSeleccionado,
                       items: provider.estados.map((estado) {
                         return DropdownMenuItem(
@@ -683,13 +743,12 @@ class _CrearInventarioDialogState extends State<_CrearInventarioDialog> {
                           _estadoSeleccionado = value;
                         });
                       },
-                      validator: (value) => value == null ? 'Selecciona un estado' : null,
+                      validator: (value) =>
+                          value == null ? 'Selecciona un estado' : null,
                     );
                   },
                 ),
-
                 const SizedBox(height: 16),
-
                 TextFormField(
                   controller: _cantidadActualController,
                   decoration: const InputDecoration(
@@ -699,14 +758,14 @@ class _CrearInventarioDialogState extends State<_CrearInventarioDialog> {
                   ),
                   keyboardType: TextInputType.number,
                   validator: (value) {
-                    if (value == null || value.isEmpty) return 'Ingresa la cantidad';
-                    if (int.tryParse(value) == null || int.parse(value) < 0) return 'Ingresa un número válido ≥ 0';
+                    if (value == null || value.isEmpty)
+                      return 'Ingresa la cantidad';
+                    if (int.tryParse(value) == null || int.parse(value) < 0)
+                      return 'Ingresa un número válido ≥ 0';
                     return null;
                   },
                 ),
-
                 const SizedBox(height: 16),
-
                 TextFormField(
                   controller: _cantidadMinimaController,
                   decoration: const InputDecoration(
@@ -716,14 +775,14 @@ class _CrearInventarioDialogState extends State<_CrearInventarioDialog> {
                   ),
                   keyboardType: TextInputType.number,
                   validator: (value) {
-                    if (value == null || value.isEmpty) return 'Ingresa el stock mínimo';
-                    if (int.tryParse(value) == null || int.parse(value) < 0) return 'Ingresa un número válido ≥ 0';
+                    if (value == null || value.isEmpty)
+                      return 'Ingresa el stock mínimo';
+                    if (int.tryParse(value) == null || int.parse(value) < 0)
+                      return 'Ingresa un número válido ≥ 0';
                     return null;
                   },
                 ),
-
                 const SizedBox(height: 16),
-
                 TextFormField(
                   controller: _cantidadMaximaController,
                   decoration: const InputDecoration(
@@ -732,16 +791,17 @@ class _CrearInventarioDialogState extends State<_CrearInventarioDialog> {
                   keyboardType: TextInputType.number,
                   validator: (value) {
                     if (value != null && value.isNotEmpty) {
-                      if (int.tryParse(value) == null || int.parse(value) < 0) return 'Ingresa un número válido';
-                      final minimo = int.tryParse(_cantidadMinimaController.text);
-                      if (minimo != null && int.parse(value) < minimo) return 'El máximo debe ser mayor al mínimo';
+                      if (int.tryParse(value) == null || int.parse(value) < 0)
+                        return 'Ingresa un número válido';
+                      final minimo =
+                          int.tryParse(_cantidadMinimaController.text);
+                      if (minimo != null && int.parse(value) < minimo)
+                        return 'El máximo debe ser mayor al mínimo';
                     }
                     return null;
                   },
                 ),
-
                 const SizedBox(height: 16),
-
                 TextFormField(
                   controller: _observacionesController,
                   decoration: const InputDecoration(
@@ -749,9 +809,7 @@ class _CrearInventarioDialogState extends State<_CrearInventarioDialog> {
                       border: OutlineInputBorder()),
                   maxLines: 3,
                 ),
-
                 const SizedBox(height: 24),
-
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
@@ -814,7 +872,8 @@ class _TransferirStockDialogState extends State<_TransferirStockDialog> {
     if (!_formKey.currentState!.validate()) return;
     if (_itemSeleccionado == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Selecciona un EPP del inventario central')),
+        const SnackBar(
+            content: Text('Selecciona un EPP del inventario central')),
       );
       return;
     }
@@ -823,7 +882,7 @@ class _TransferirStockDialogState extends State<_TransferirStockDialog> {
     final authProvider = context.read<AuthProvider>();
 
     final success = await areasProvider.transferirStock(
-      inventarioCentralId: _itemSeleccionado!.eppId,
+      inventarioCentralId: _itemSeleccionado!.inventarioCentralId!,
       areaId: widget.areaId,
       cantidad: int.parse(_cantidadController.text),
       supervisorId: authProvider.currentUser?.userId,
@@ -855,7 +914,8 @@ class _TransferirStockDialogState extends State<_TransferirStockDialog> {
               const Icon(Icons.error_outline, color: Colors.white),
               const SizedBox(width: 12),
               Expanded(
-                child: Text(areasProvider.errorMessage ?? 'Error al transferir'),
+                child:
+                    Text(areasProvider.errorMessage ?? 'Error al transferir'),
               ),
             ],
           ),
@@ -906,7 +966,7 @@ class _TransferirStockDialogState extends State<_TransferirStockDialog> {
                         ),
                       );
                     }
-                    
+
                     return DropdownButtonFormField<InventarioCentralModel>(
                       decoration: const InputDecoration(
                         labelText: 'EPP del Inventario Central *',
@@ -917,8 +977,6 @@ class _TransferirStockDialogState extends State<_TransferirStockDialog> {
                       items: provider.inventario.map((inv) {
                         return DropdownMenuItem(
                           value: inv,
-                          // ⬅️ CORRECCIÓN: Se quitó el `Flexible` que
-                          // envolvía al `Text`.
                           child: Text(
                             '${inv.eppNombre} - Disp: ${inv.cantidadActual}',
                             overflow: TextOverflow.ellipsis,
@@ -951,13 +1009,11 @@ class _TransferirStockDialogState extends State<_TransferirStockDialog> {
                     if (value == null || value.isEmpty) {
                       return 'Ingresa la cantidad';
                     }
-                    if (int.tryParse(value) == null ||
-                        int.parse(value) <= 0) {
+                    if (int.tryParse(value) == null || int.parse(value) <= 0) {
                       return 'Ingresa un número válido > 0';
                     }
                     if (_itemSeleccionado != null &&
-                        int.parse(value) >
-                            _itemSeleccionado!.cantidadActual) {
+                        int.parse(value) > _itemSeleccionado!.cantidadActual) {
                       return 'Stock insuficiente (${_itemSeleccionado!.cantidadActual} disp.)';
                     }
                     return null;
@@ -1007,4 +1063,3 @@ class _TransferirStockDialogState extends State<_TransferirStockDialog> {
     );
   }
 }
-

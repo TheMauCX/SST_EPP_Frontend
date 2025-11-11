@@ -47,6 +47,11 @@ class RoleHelper {
            rol == supervisorSST || 
            rol == jefeArea;
   }
+
+  /// Verifica si puede gestionar áreas (Crear/Editar/Eliminar)
+  static bool puedeGestionarAreas(String? rol) {
+    return rol == adminSistema || rol == admin;
+  }
   
   /// Verifica si puede aprobar solicitudes
   static bool puedeAprobarSolicitudes(String? rol) {
