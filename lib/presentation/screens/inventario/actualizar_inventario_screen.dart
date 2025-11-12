@@ -111,6 +111,7 @@ class _ActualizarInventarioScreenState
 
     final inventarioActualizado = InventarioCentralModel(
       inventarioCentralId: widget.inventario.inventarioCentralId,
+      tipoUso: widget.inventario.tipoUso,
       eppId: widget.inventario.eppId,
       estadoId: _estadoSeleccionado?.estadoId ?? widget.inventario.estadoId,
       eppNombre: widget.inventario.eppNombre,

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'catalogo_epp_model.dart';
 
 class AreaModel {
   final int areaId;
@@ -100,10 +101,13 @@ class InventarioAreaModel {
   final int cantidadMinima;
   final int? cantidadMaxima;
   final String? ubicacion;
-  final String? observaciones;
   final DateTime ultimaActualizacion;
   final bool necesitaReposicion;
   final int porcentajeStock;
+  final TipoUso tipoUso;
+  final bool estadoPermiteUso;
+  final String estadoStock; // ✅ AÑADIDO (ya lo estabas usando pero no declarando)
+  final Color colorEstado;
 
   InventarioAreaModel({
     required this.inventarioAreaId,
@@ -114,13 +118,31 @@ class InventarioAreaModel {
     required this.cantidadMinima,
     this.cantidadMaxima,
     this.ubicacion,
-    this.observaciones,
     required this.ultimaActualizacion,
     required this.necesitaReposicion,
     required this.porcentajeStock,
+    required this.tipoUso,
+    required this.estadoPermiteUso,
+    required this.estadoStock,
+    required this.colorEstado,
   });
 
   factory InventarioAreaModel.fromJson(Map<String, dynamic> json) {
+    final bool necesitaRepo = json['necesitaReposicion'] ?? false;
+    final int porcentaje = json['porcentajeStock'] ?? 0;
+    String estadoStockCalculado;
+    Color colorEstadoCalculado;
+
+    if (necesitaRepo) {
+      estadoStockCalculado = 'BAJO';
+      colorEstadoCalculado = Colors.red;
+    } else if (porcentaje < 50) {
+      estadoStockCalculado = 'MEDIO';
+      colorEstadoCalculado = Colors.orange;
+    } else {
+      estadoStockCalculado = 'ADECUADO';
+      colorEstadoCalculado = Colors.green;
+    }
     return InventarioAreaModel(
       inventarioAreaId: json['inventarioAreaId'],
       eppId: json['eppId'],
@@ -130,23 +152,15 @@ class InventarioAreaModel {
       cantidadMinima: json['cantidadMinima'],
       cantidadMaxima: json['cantidadMaxima'],
       ubicacion: json['ubicacion'],
-      observaciones: json['observaciones'],
       ultimaActualizacion: DateTime.parse(json['ultimaActualizacion']),
       necesitaReposicion: json['necesitaReposicion'] ?? false,
       porcentajeStock: json['porcentajeStock'] ?? 0,
+      tipoUso: json['tipoUso'] == 'CONSUMIBLE'
+          ? TipoUso.CONSUMIBLE
+          : TipoUso.DURADERO,
+      estadoPermiteUso: json['estadoPermiteUso'] ?? false,
+      estadoStock: estadoStockCalculado,
+      colorEstado: colorEstadoCalculado,
     );
-  }
-
-  // Getters para el estado del stock
-  String get estadoStock {
-    if (necesitaReposicion) return 'BAJO';
-    if (porcentajeStock < 50) return 'MEDIO';
-    return 'ADECUADO';
-  }
-
-  Color get colorEstado {
-    if (necesitaReposicion) return Colors.red;
-    if (porcentajeStock < 50) return Colors.orange;
-    return Colors.green;
   }
 }
