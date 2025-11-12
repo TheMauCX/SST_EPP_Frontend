@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/areas_provider.dart';
+import '../../providers/auth_provider.dart'; // Importar AuthProvider
 import '../../../core/constants/app_colors.dart';
+import '../../../core/utils/role_helper.dart'; // Importar RoleHelper
+import 'widgets/registrar_area_dialog.dart'; 
 
 class AreasScreen extends StatefulWidget {
   const AreasScreen({super.key});
@@ -33,6 +36,30 @@ class _AreasScreenState extends State<AreasScreen> {
           ),
           const SizedBox(width: 8),
         ],
+      ),
+      // ✅ NUEVO: FloatingActionButton condicional
+      floatingActionButton: Consumer<AuthProvider>(
+        builder: (context, authProvider, _) {
+          final userRole = RoleHelper.obtenerRolPrimario(authProvider.user?.roles);
+          
+          // Solo mostrar si tiene permiso de gestionar áreas (Admin según RoleHelper actualizado)
+          if (!RoleHelper.puedeGestionarAreas(userRole)) {
+            return const SizedBox.shrink();
+          }
+
+          return FloatingActionButton.extended(
+            onPressed: () {
+              showDialog(
+                context: context,
+                barrierDismissible: false,
+                builder: (context) => const RegistrarAreaDialog(),
+              );
+            },
+            icon: const Icon(Icons.add_business),
+            label: const Text('Nueva Área'),
+            backgroundColor: AppColors.primary,
+          );
+        },
       ),
       body: Consumer<AreasProvider>(
         builder: (context, provider, _) {

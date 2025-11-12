@@ -9,13 +9,14 @@ import 'data/services/api_service.dart';
 import 'data/repositories/auth_repository.dart';
 import 'data/repositories/inventario_repository.dart';
 import 'data/repositories/areas_repository.dart';
-import 'data/repositories/estado_epp_repository.dart'; // ✅ NUEVO
-
+import 'data/repositories/estado_epp_repository.dart';
+import 'data/repositories/trabajador_repository.dart';
 // Providers
 import 'presentation/providers/auth_provider.dart';
 import 'presentation/providers/inventario_provider.dart';
 import 'presentation/providers/areas_provider.dart';
-import 'presentation/providers/estado_epp_provider.dart'; // ✅ NUEVO
+import 'presentation/providers/estado_epp_provider.dart';
+import 'presentation/providers/trabajador_provider.dart';
 
 // Screens
 import 'presentation/screens/auth/login_screen.dart';
@@ -47,7 +48,8 @@ class MyApp extends StatelessWidget {
     final authRepository = AuthRepository(apiService);
     final inventarioRepository = InventarioRepository(apiService);
     final areasRepository = AreasRepository(apiService);
-    final estadoEppRepository = EstadoEppRepository(apiService); // ✅ NUEVO
+    final estadoEppRepository = EstadoEppRepository(apiService);
+    final trabajadorRepository = TrabajadorRepository(apiService);
 
     return MultiProvider(
       providers: [
@@ -63,9 +65,13 @@ class MyApp extends StatelessWidget {
         ChangeNotifierProvider(
           create: (_) => AreasProvider(areasRepository),
         ),
-        // ✅ NUEVO: Estado EPP Provider
+        // NUEVO: Estado EPP Provider
         ChangeNotifierProvider(
           create: (_) => EstadoEppProvider(estadoEppRepository),
+        ),
+        //  NUEVO PROVIDER
+        ChangeNotifierProvider(
+          create: (_) => TrabajadorProvider(trabajadorRepository),
         ),
       ],
       child: MaterialApp(

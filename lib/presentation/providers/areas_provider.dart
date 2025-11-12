@@ -124,6 +124,44 @@ class AreasProvider extends ChangeNotifier {
     }
   }
 
+// Crear nueva área
+  Future<bool> crearArea({
+    required String nombre,
+    required String codigo,
+    required String ubicacion,
+    String? descripcion,
+  }) async {
+    try {
+      _isProcessing = true;
+      _errorMessage = null;
+      _successMessage = null;
+      notifyListeners();
+
+      final areaData = {
+        'nombreArea': nombre,
+        'codigoArea': codigo,
+        'ubicacion': ubicacion,
+        if (descripcion != null && descripcion.isNotEmpty)
+          'descripcion': descripcion,
+        // 'responsableId': null, // Podríamos agregarlo en el futuro
+      };
+
+      final nuevaArea = await _repository.crearArea(areaData);
+
+      _areas.add(nuevaArea);
+      _successMessage = 'Área "${nuevaArea.nombreArea}" creada exitosamente';
+
+      _isProcessing = false;
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _isProcessing = false;
+      _errorMessage = _extractErrorMessage(e.toString());
+      notifyListeners();
+      return false;
+    }
+  }
+
   // Transferir stock de inventario central a área
   Future<bool> transferirStock({
     required int inventarioCentralId,

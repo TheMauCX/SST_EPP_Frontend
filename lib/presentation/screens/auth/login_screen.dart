@@ -151,11 +151,12 @@ class _LoginScreenState extends State<LoginScreen> {
                             
                             const SizedBox(height: 16),
                             
-                            // Remember me y Forgot password
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
                                 Row(
+                                  mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Checkbox(
                                       value: _rememberMe,
