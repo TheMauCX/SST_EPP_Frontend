@@ -224,9 +224,8 @@ class _RegistrarEntregaScreenState extends State<RegistrarEntregaScreen> {
                       color: AppColors.primary,
                     ),
                     title: Text(item.epp.nombreEpp),
-                    subtitle: Text(esDurable
-                        ? 'Cód: ${item.instancia?.codigoSerie ?? 'N/A'}'
-                        : 'Cantidad: ${item.cantidad ?? 0}'),
+                    // CORRECCIÓN: Mostrar cantidad para ambos, ya que la instancia aún no existe
+                    subtitle: Text('Cantidad: ${item.cantidad ?? 0}'),
                     trailing: IconButton(
                       icon: const Icon(Icons.remove_circle, color: AppColors.error),
                       onPressed: () => provider.removerItem(index),
@@ -279,31 +278,29 @@ class _AgregarEppDialogState extends State<_AgregarEppDialog> {
   final _cantidadController = TextEditingController(text: '1');
   final _motivoController = TextEditingController(text: 'Dotación');
 
-  // EPP seleccionado (puede ser de cualquier tipo)
+  // EPP seleccionado (del catálogo)
   CatalogoEppModel? _eppSeleccionado;
 
   // Estado del diálogo
-  InventarioAreaModel? _consumibleSeleccionado;
-  InstanciaEppModel? _instanciaSeleccionada;
+  InventarioAreaModel? _inventarioSeleccionado; // <-- Usaremos este para ambos
+  // InstanciaEppModel? _instanciaSeleccionada; // <-- YA NO SE USA
 
   void _onEppSeleccionado(dynamic epp) {
     setState(() {
       _eppSeleccionado = null;
-      _consumibleSeleccionado = null;
-      _instanciaSeleccionada = null;
+      _inventarioSeleccionado = null;
+      // _instanciaSeleccionada = null; // <-- YA NO SE USA
 
+      // AMBOS, consumibles y duraderos, ahora son 'InventarioAreaModel'
       if (epp is InventarioAreaModel) {
-        _consumibleSeleccionado = epp;
+        _inventarioSeleccionado = epp;
         _eppSeleccionado = CatalogoEppModel(
           catalogoEppId: epp.eppId,
           codigoIdentificacion: epp.codigoEpp,
           nombreEpp: epp.nombreEpp,
           tipoUso: epp.tipoUso,
         );
-      } else if (epp is CatalogoEppModel) {
-        _eppSeleccionado = epp;
-        // Cargar instancias para este EPP durable
-        widget.provider.loadInstanciasDisponibles(epp.catalogoEppId!);
+        // YA NO SE CARGAN INSTANCIAS
       }
     });
   }
@@ -311,20 +308,16 @@ class _AgregarEppDialogState extends State<_AgregarEppDialog> {
   void _confirmarAgregar() {
     if (!_formKey.currentState!.validate() || _eppSeleccionado == null) return;
 
-    final esDurable = _eppSeleccionado!.tipoUso == TipoUso.DURADERO;
+    // final esDurable = _eppSeleccionado!.tipoUso == TipoUso.DURADERO; // Ya no es necesario
 
-    if (esDurable && _instanciaSeleccionada == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Debe seleccionar un código de serie')),
-      );
-      return;
-    }
+    // --- VALIDACIÓN DE INSTANCIA ELIMINADA ---
+    // if (esDurable && _instanciaSeleccionada == null) { ... }
 
     final item = ItemEntregaSeleccionado(
       epp: _eppSeleccionado!,
       motivo: _motivoController.text,
-      cantidad: esDurable ? 1 : int.parse(_cantidadController.text),
-      instancia: esDurable ? _instanciaSeleccionada : null,
+      cantidad: int.parse(_cantidadController.text), // <-- Cantidad para ambos
+      instancia: null, // <-- Siempre nulo al crear
     );
 
     widget.provider.agregarItem(item);
@@ -345,10 +338,13 @@ class _AgregarEppDialogState extends State<_AgregarEppDialog> {
               _buildEppSelector(),
               const SizedBox(height: 16),
               if (_eppSeleccionado != null) ...[
-                if (_eppSeleccionado!.tipoUso == TipoUso.CONSUMIBLE)
-                  _buildConsumibleFields()
-                else
-                  _buildDurableFields(),
+                // Mostrar campo de cantidad para AMBOS tipos
+                _buildCantidadFields(),
+                // --- CAMPO DE INSTANCIA ELIMINADO ---
+                // if (_eppSeleccionado!.tipoUso == TipoUso.CONSUMIBLE)
+                //   _buildConsumibleFields()
+                // else
+                //   _buildDurableFields(),
                 
                 const SizedBox(height: 16),
                 TextFormField(
@@ -390,17 +386,25 @@ class _AgregarEppDialogState extends State<_AgregarEppDialog> {
       );
     }));
 
-    // Agregar duraderos del catálogo
+    // Agregar duraderos del área (CORREGIDO)
     itemsDropdown.add(const DropdownMenuItem(
       enabled: false,
-      child: Text('DURADEROS (Catálogo)', style: TextStyle(fontWeight: FontWeight.bold)),
+      child: Text('DURADEROS (En esta Área)', style: TextStyle(fontWeight: FontWeight.bold)),
     ));
-    itemsDropdown.addAll(widget.provider.duraderosDisponibles.map((item) {
-      return DropdownMenuItem<CatalogoEppModel>(
+    itemsDropdown.addAll(widget.provider.duraderosDisponibles.map((item) { // <-- Ahora es InventarioAreaModel
+      return DropdownMenuItem<InventarioAreaModel>( // <-- CORREGIDO
         value: item,
-        child: Text(item.nombreEpp),
+        child: Text('${item.nombreEpp} (Disp: ${item.cantidadActual})'), // <-- CORREGIDO
       );
     }));
+
+    // Mostrar un mensaje si ambas listas están vacías
+    if (widget.provider.consumiblesDisponibles.isEmpty && widget.provider.duraderosDisponibles.isEmpty) {
+      itemsDropdown.add(const DropdownMenuItem(
+        enabled: false,
+        child: Text('No hay EPPs con stock "NUEVO" en esta área.'),
+      ));
+    }
 
     return DropdownButtonFormField<dynamic>(
       decoration: const InputDecoration(labelText: 'Seleccionar EPP *'),
@@ -411,19 +415,19 @@ class _AgregarEppDialogState extends State<_AgregarEppDialog> {
     );
   }
 
-  Widget _buildConsumibleFields() {
+  Widget _buildCantidadFields() {
     return TextFormField(
       controller: _cantidadController,
       decoration: InputDecoration(
         labelText: 'Cantidad *',
-        helperText: 'Max: ${_consumibleSeleccionado?.cantidadActual ?? 0}',
+        helperText: 'Max: ${_inventarioSeleccionado?.cantidadActual ?? 0}',
       ),
       keyboardType: TextInputType.number,
       validator: (val) {
         if (val == null || val.isEmpty) return 'Requerido';
         final cant = int.tryParse(val);
         if (cant == null || cant <= 0) return 'Cantidad > 0';
-        if (cant > (_consumibleSeleccionado?.cantidadActual ?? 0)) {
+        if (cant > (_inventarioSeleccionado?.cantidadActual ?? 0)) {
           return 'Stock insuficiente';
         }
         return null;
@@ -431,30 +435,5 @@ class _AgregarEppDialogState extends State<_AgregarEppDialog> {
     );
   }
 
-  Widget _buildDurableFields() {
-    if (widget.provider.isLoading) {
-      return const Center(child: CircularProgressIndicator());
-    }
-
-    if (widget.provider.instanciasDisponibles.isEmpty) {
-      return const Text('No hay instancias disponibles (en stock) para este EPP.',
-          style: TextStyle(color: AppColors.error));
-    }
-
-    return DropdownButtonFormField<InstanciaEppModel>(
-      decoration: const InputDecoration(labelText: 'Código de Serie *'),
-      value: _instanciaSeleccionada,
-      isExpanded: true,
-      items: widget.provider.instanciasDisponibles.map((instancia) {
-        return DropdownMenuItem(
-          value: instancia,
-          child: Text(instancia.codigoSerie),
-        );
-      }).toList(),
-      onChanged: (value) {
-        setState(() => _instanciaSeleccionada = value);
-      },
-      validator: (val) => val == null ? 'Seleccione una instancia' : null,
-    );
-  }
+  // --- WIDGET _buildDurableFields() ELIMINADO ---
 }

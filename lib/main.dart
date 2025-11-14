@@ -79,7 +79,7 @@ class MyApp extends StatelessWidget {
           create: (_) => TrabajadorProvider(trabajadorRepository),
         ),
         ChangeNotifierProvider(
-          create: (_) => EntregaProvider(entregaRepository),
+          create: (_) => EntregaProvider(entregaRepository, inventarioRepository),
         ),
       ],
       child: MaterialApp(

@@ -1,95 +1,89 @@
 import 'package:flutter/material.dart';
-import '../../data/models/area_model.dart';
 import '../../data/models/catalogo_epp_model.dart';
 import '../../data/models/entrega_model.dart';
+import '../../data/models/area_model.dart'; // Importar InventarioAreaModel
 import '../../data/repositories/entrega_repository.dart';
-
-// Modelo para el item en el "carrito" de entrega
-class ItemEntregaSeleccionado {
-  final CatalogoEppModel epp;
-  final String motivo;
-  final int? cantidad; // Para consumibles
-  final InstanciaEppModel? instancia; // Para duraderos
-
-  ItemEntregaSeleccionado({
-    required this.epp,
-    required this.motivo,
-    this.cantidad,
-    this.instancia,
-  });
-
-  // Convertir a DTO para enviar al API
-  ItemEntregaRequestDTO toRequestDTO() {
-    return ItemEntregaRequestDTO(
-      eppId: epp.catalogoEppId!,
-      motivo: motivo,
-      cantidad: cantidad,
-      instanciaEppId: instancia?.instanciaEppId,
-    );
-  }
-}
+import '../../data/repositories/inventario_repository.dart';
 
 class EntregaProvider extends ChangeNotifier {
-  final EntregaRepository _repository;
+  final EntregaRepository _entregaRepository;
+  final InventarioRepository _inventarioRepository;
 
-  EntregaProvider(this._repository);
+  EntregaProvider(this._entregaRepository, this._inventarioRepository);
 
-  // --- Estado de Carga ---
+  // Estado
   bool _isLoading = false;
   bool _isSubmitting = false;
   String? _errorMessage;
   String? _successMessage;
 
-  // --- Datos para la UI ---
-  // EPPs disponibles para agregar
+  // Datos para la entrega
   List<InventarioAreaModel> _consumiblesDisponibles = [];
-  List<CatalogoEppModel> _duraderosDisponibles = [];
+  List<InventarioAreaModel> _duraderosDisponibles = []; 
+
+  // "Carrito" de entrega
+  final List<ItemEntregaSeleccionado> _itemsParaEntrega = [];
+  
   List<InstanciaEppModel> _instanciasDisponibles = [];
 
-  // "Carrito" de EPPs a entregar
-  final List<ItemEntregaSeleccionado> _itemsParaEntrega = [];
 
-  // --- Getters ---
+  // Getters
   bool get isLoading => _isLoading;
   bool get isSubmitting => _isSubmitting;
   String? get errorMessage => _errorMessage;
   String? get successMessage => _successMessage;
 
-  List<InventarioAreaModel> get consumiblesDisponibles => _consumiblesDisponibles;
-  List<CatalogoEppModel> get duraderosDisponibles => _duraderosDisponibles;
-  List<InstanciaEppModel> get instanciasDisponibles => _instanciasDisponibles;
+  List<InventarioAreaModel> get consumiblesDisponibles =>
+      _consumiblesDisponibles;
+  List<InventarioAreaModel> get duraderosDisponibles =>
+      _duraderosDisponibles; 
+
   List<ItemEntregaSeleccionado> get itemsParaEntrega => _itemsParaEntrega;
+  
+  List<InstanciaEppModel> get instanciasDisponibles => _instanciasDisponibles;
 
-  /// Carga los catálogos iniciales (Consumibles del área y Duraderos del catálogo)
+
+  // --- LÓGICA DE CARGA (CORREGIDA) ---
+
   Future<void> loadCatalogosParaEntrega(int areaId) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
     try {
-      _isLoading = true;
-      _errorMessage = null;
-      notifyListeners();
+      final inventarioCompleto =
+          await _inventarioRepository.obtenerInventarioPorArea(areaId);
 
-      final results = await Future.wait([
-        _repository.getConsumiblesPorArea(areaId),
-        _repository.getDuraderosDeCatalogo(),
-      ]);
+      // Filtramos por estado "NUEVO"
+      final inventarioUtilizable = inventarioCompleto
+          .where((item) => item.estadoNombre?.toUpperCase() == 'NUEVO') 
+          .toList();
+      
+      _consumiblesDisponibles = inventarioUtilizable
+          .where((item) => item.tipoUso == TipoUso.CONSUMIBLE)
+          .toList();
+      _duraderosDisponibles = inventarioUtilizable
+          .where((item) => item.tipoUso == TipoUso.DURADERO)
+          .toList(); 
 
-      _consumiblesDisponibles = results[0] as List<InventarioAreaModel>;
-      _duraderosDisponibles = results[1] as List<CatalogoEppModel>;
-    } catch (e) {
-      _errorMessage = _extractErrorMessage(e.toString());
-    } finally {
       _isLoading = false;
+      notifyListeners();
+    } catch (e) {
+      _isLoading = false;
+      _errorMessage = _extractErrorMessage(e.toString());
       notifyListeners();
     }
   }
 
-  /// Carga las instancias (items serializados) para un EPP Durable
+  // --- FUNCIÓN PARA CARGAR INSTANCIAS (para otros flujos) ---
   Future<void> loadInstanciasDisponibles(int eppId) async {
     try {
       _isLoading = true;
       _errorMessage = null;
+      _instanciasDisponibles = []; 
       notifyListeners();
 
-      _instanciasDisponibles = await _repository.getInstanciasDisponibles(eppId);
+      _instanciasDisponibles = await _entregaRepository.getInstanciasDisponibles(eppId);
     } catch (e) {
       _errorMessage = _extractErrorMessage(e.toString());
     } finally {
@@ -98,65 +92,79 @@ class EntregaProvider extends ChangeNotifier {
     }
   }
 
-  /// Agrega un item al "carrito"
-  void agregarItem(ItemEntregaSeleccionado item) {
-    _itemsParaEntrega.add(item);
-    notifyListeners();
-  }
+  // --- LÓGICA DE REGISTRO ---
 
-  /// Remueve un item del "carrito"
-  void removerItem(int index) {
-    _itemsParaEntrega.removeAt(index);
-    notifyListeners();
-  }
-
-  /// Limpia el estado para una nueva entrega
-  void limpiarEntrega() {
-    _itemsParaEntrega.clear();
-    _instanciasDisponibles.clear();
-    _errorMessage = null;
-    _successMessage = null;
-  }
-
-  /// Envía la entrega al backend
   Future<bool> registrarEntrega({
     required int trabajadorId,
     required int jefeAreaId,
     required String tipoEntrega,
-    String? observaciones,
+    required String observaciones,
   }) async {
-    try {
-      _isSubmitting = true;
-      _errorMessage = null;
-      _successMessage = null;
+    _isSubmitting = true;
+    _errorMessage = null;
+    _successMessage = null;
+    notifyListeners();
+
+    if (_itemsParaEntrega.isEmpty) {
+      _errorMessage = 'No se han agregado EPPs a la entrega.';
+      _isSubmitting = false;
       notifyListeners();
+      return false;
+    }
 
-      if (_itemsParaEntrega.isEmpty) {
-        throw BusinessException('Debe agregar al menos un EPP a la entrega');
-      }
-
-      final dto = EntregaEppRequestDTO(
+    try {
+      final request = EntregaEppRequestDTO(
         trabajadorId: trabajadorId,
         jefeAreaId: jefeAreaId,
         tipoEntrega: tipoEntrega,
         observaciones: observaciones,
-        firmaDigital: null, // TODO: Implementar firma
-        items: _itemsParaEntrega.map((item) => item.toRequestDTO()).toList(),
+        firmaDigital: null, 
+        items: _itemsParaEntrega.map((item) {
+          // CORRECCIÓN: Usamos el método 'toRequestDTO' y le pasamos
+          // el estado del que queremos descontar, igual que en Postman.
+          return item.toRequestDTO(estadoNombre: "NUEVO");
+        }).toList(),
       );
 
-      await _repository.registrarEntrega(dto);
-
+      await _entregaRepository.registrarEntrega(request);
+      
       _successMessage = 'Entrega registrada exitosamente';
-      limpiarEntrega();
       _isSubmitting = false;
+      limpiarEntrega(); 
       notifyListeners();
       return true;
+
     } catch (e) {
       _errorMessage = _extractErrorMessage(e.toString());
       _isSubmitting = false;
       notifyListeners();
       return false;
     }
+  }
+
+  // --- LÓGICA DEL CARRITO ---
+
+  void agregarItem(ItemEntregaSeleccionado item) {
+    _itemsParaEntrega.add(item);
+    notifyListeners();
+  }
+
+  void removerItem(int index) {
+    if (index >= 0 && index < _itemsParaEntrega.length) {
+      _itemsParaEntrega.removeAt(index);
+      notifyListeners();
+    }
+  }
+
+  void limpiarEntrega() {
+    _itemsParaEntrega.clear();
+    _consumiblesDisponibles.clear();
+    _duraderosDisponibles.clear();
+    _instanciasDisponibles.clear();
+    _errorMessage = null;
+    _successMessage = null;
+    _isLoading = false;
+    _isSubmitting = false;
   }
 
   // --- Helpers ---
@@ -172,12 +180,4 @@ class EntregaProvider extends ChangeNotifier {
     _successMessage = null;
     notifyListeners();
   }
-}
-
-// Excepción simple
-class BusinessException implements Exception {
-  final String message;
-  BusinessException(this.message);
-  @override
-  String toString() => 'BusinessException: $message';
 }

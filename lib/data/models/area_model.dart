@@ -83,10 +83,10 @@ class TrabajadorAreaModel {
       dni: json['dni'],
       nombres: json['nombres'],
       apellidos: json['apellidos'],
-      puesto: json['puesto'],
+      puesto: json['cargo'], // Corrección: El DTO de backend usa 'cargo'
       codigoQr: json['codigoQrPhotocheck'],
       areaId: json['areaId'], // Debe venir del backend
-      activo: json['activo'] ?? true,
+      activo: json['estado'] == 'ACTIVO', // Corrección: Mapear 'estado'
     );
   }
 }
@@ -103,10 +103,11 @@ class InventarioAreaModel {
   final String? ubicacion;
   final DateTime ultimaActualizacion;
   final bool necesitaReposicion;
-  final int porcentajeStock;
+  final int? porcentajeStock;
   final TipoUso tipoUso;
   final bool estadoPermiteUso;
-  final String estadoStock; // ✅ AÑADIDO (ya lo estabas usando pero no declarando)
+  final String? estadoNombre; // <-- CORRECCIÓN: Añadido
+  final String estadoStock;
   final Color colorEstado;
 
   InventarioAreaModel({
@@ -120,29 +121,31 @@ class InventarioAreaModel {
     this.ubicacion,
     required this.ultimaActualizacion,
     required this.necesitaReposicion,
-    required this.porcentajeStock,
+    this.porcentajeStock,
     required this.tipoUso,
     required this.estadoPermiteUso,
+    this.estadoNombre, // <-- CORRECCIÓN: Añadido
     required this.estadoStock,
     required this.colorEstado,
   });
 
   factory InventarioAreaModel.fromJson(Map<String, dynamic> json) {
     final bool necesitaRepo = json['necesitaReposicion'] ?? false;
-    final int porcentaje = json['porcentajeStock'] ?? 0;
+    final int? porcentaje = json['porcentajeStock'];
     String estadoStockCalculado;
     Color colorEstadoCalculado;
 
     if (necesitaRepo) {
       estadoStockCalculado = 'BAJO';
       colorEstadoCalculado = Colors.red;
-    } else if (porcentaje < 50) {
+    } else if (porcentaje != null && porcentaje < 50) {
       estadoStockCalculado = 'MEDIO';
       colorEstadoCalculado = Colors.orange;
     } else {
       estadoStockCalculado = 'ADECUADO';
       colorEstadoCalculado = Colors.green;
     }
+    
     return InventarioAreaModel(
       inventarioAreaId: json['inventarioAreaId'],
       eppId: json['eppId'],
@@ -154,11 +157,12 @@ class InventarioAreaModel {
       ubicacion: json['ubicacion'],
       ultimaActualizacion: DateTime.parse(json['ultimaActualizacion']),
       necesitaReposicion: json['necesitaReposicion'] ?? false,
-      porcentajeStock: json['porcentajeStock'] ?? 0,
+      porcentajeStock: json['porcentajeStock'],
       tipoUso: json['tipoUso'] == 'CONSUMIBLE'
           ? TipoUso.CONSUMIBLE
           : TipoUso.DURADERO,
       estadoPermiteUso: json['estadoPermiteUso'] ?? false,
+      estadoNombre: json['estadoNombre'], // <-- CORRECCIÓN: Mapeado
       estadoStock: estadoStockCalculado,
       colorEstado: colorEstadoCalculado,
     );
