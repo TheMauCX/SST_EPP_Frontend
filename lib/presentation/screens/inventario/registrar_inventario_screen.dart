@@ -115,6 +115,7 @@ class _RegistrarInventarioScreenState extends State<RegistrarInventarioScreen> {
 
     final inventario = InventarioCentralModel(
       eppId: _catalogoSeleccionado!.catalogoEppId!,
+      tipoUso: _catalogoSeleccionado!.tipoUso, // ✅ NUEVO
       estadoId: _estadoSeleccionado!.estadoId, // ✅ NUEVO
       eppNombre: _catalogoSeleccionado!.nombreEpp,
       eppCodigoIdentificacion: _catalogoSeleccionado!.codigoIdentificacion,

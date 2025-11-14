@@ -30,6 +30,7 @@ class AuthRepository {
     await SecureStorageService.saveRefreshToken(authResponse.refreshToken);
     
     final userData = UserModel(
+      userId: authResponse.usuarioId,
       nombreUsuario: authResponse.nombreUsuario,
       email: authResponse.email,
       roles: authResponse.roles,

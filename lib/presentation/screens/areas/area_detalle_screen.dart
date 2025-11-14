@@ -8,7 +8,7 @@ import '../../../data/models/area_model.dart';
 import '../../../data/models/inventario_central_model.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/role_helper.dart';
-import 'widgets/registrar_trabajador_dialog.dart'; // ✅ IMPORTANTE
+import 'widgets/registrar_trabajador_dialog.dart';
 
 class AreaDetalleScreen extends StatefulWidget {
   final int areaId;
@@ -416,7 +416,7 @@ class _EmptyInventory extends StatelessWidget {
   }
 }
 
-// ✅ _TrabajadoresTab ACTUALIZADO
+
 class _TrabajadoresTab extends StatelessWidget {
   final int areaId;
   final AreasProvider provider;
@@ -487,11 +487,30 @@ class _TrabajadoresTab extends StatelessWidget {
                               Text('Puesto: ${trabajador.puesto}'),
                           ],
                         ),
-                        trailing: Icon(
-                          trabajador.activo ? Icons.check_circle : Icons.cancel,
-                          color: trabajador.activo
-                              ? AppColors.success
-                              : AppColors.disabled,
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              trabajador.activo ? Icons.check_circle : Icons.cancel,
+                              color:
+                                  trabajador.activo ? AppColors.success : AppColors.disabled,
+                            ),
+                            const SizedBox(width: 8),
+                            // Solo Jefes de Área y Supervisores pueden entregar
+                            if (RoleHelper.esJefeArea(userRole) || RoleHelper.esSupervisor(userRole) || RoleHelper.esAdministrador(userRole))
+                              IconButton(
+                                icon: const Icon(Icons.add_task),
+                                color: AppColors.primary,
+                                tooltip: 'Registrar Entrega de EPP',
+                                onPressed: () {
+                                  Navigator.pushNamed(
+                                    context,
+                                    '/registrar-entrega',
+                                    arguments: trabajador,
+                                  );
+                                },
+                              ),
+                          ],
                         ),
                       ),
                     );

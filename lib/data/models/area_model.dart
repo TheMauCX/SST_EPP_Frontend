@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'catalogo_epp_model.dart';
 
 class AreaModel {
   final int areaId;
@@ -31,7 +32,7 @@ class AreaModel {
       descripcion: json['descripcion'],
       ubicacion: json['ubicacion'],
       responsableId: json['responsableId'],
-      nombreResponsable: json['nombreResponsable'],
+      nombreResponsable: json['responsableNombre'], // Corregido
       activo: json['activo'] ?? true,
       fechaCreacion: DateTime.parse(json['fechaCreacion']),
     );
@@ -60,7 +61,7 @@ class TrabajadorAreaModel {
   final String apellidos;
   final String? puesto;
   final String? codigoQr;
-  final int areaId;  // AGREGADO para poder filtrar
+  final int areaId;
   final bool activo;
 
   TrabajadorAreaModel({
@@ -82,10 +83,11 @@ class TrabajadorAreaModel {
       dni: json['dni'],
       nombres: json['nombres'],
       apellidos: json['apellidos'],
-      puesto: json['puesto'],
+      puesto: json['cargo'], // Corregido de 'puesto' a 'cargo'
       codigoQr: json['codigoQrPhotocheck'],
-      areaId: json['areaId'], // Debe venir del backend
-      activo: json['activo'] ?? true,
+      areaId: json['areaId'],
+      // El backend envía 'estado' como "ACTIVO", "INACTIVO", etc.
+      activo: (json['estado'] ?? 'INACTIVO') == 'ACTIVO',
     );
   }
 }
@@ -100,10 +102,13 @@ class InventarioAreaModel {
   final int cantidadMinima;
   final int? cantidadMaxima;
   final String? ubicacion;
-  final String? observaciones;
   final DateTime ultimaActualizacion;
   final bool necesitaReposicion;
-  final int porcentajeStock;
+  final int? porcentajeStock;
+  final TipoUso tipoUso;
+  final bool estadoPermiteUso; // <-- CAMBIO: Se parsea
+  final String? estadoNombre; // <-- CAMBIO: Se parsea
+  final String? estadoColorHex; // <-- CAMBIO: Se parsea
 
   InventarioAreaModel({
     required this.inventarioAreaId,
@@ -114,39 +119,54 @@ class InventarioAreaModel {
     required this.cantidadMinima,
     this.cantidadMaxima,
     this.ubicacion,
-    this.observaciones,
     required this.ultimaActualizacion,
     required this.necesitaReposicion,
-    required this.porcentajeStock,
+    this.porcentajeStock,
+    required this.tipoUso,
+    required this.estadoPermiteUso,
+    this.estadoNombre,
+    this.estadoColorHex,
   });
+
+  String get estadoStock {
+    if (necesitaReposicion) return 'BAJO';
+    if ((porcentajeStock ?? 100) < 50) return 'MEDIO';
+    return 'ADECUADO';
+  }
+
+  Color get colorEstado {
+    if (estadoColorHex != null) {
+      try {
+        return Color(int.parse(estadoColorHex!.replaceFirst('#', '0xFF')));
+      } catch (e) {
+        // Fallback si el color es malo
+      }
+    }
+    if (necesitaReposicion) return Colors.red;
+    if ((porcentajeStock ?? 100) < 50) return Colors.orange;
+    return Colors.green;
+  }
 
   factory InventarioAreaModel.fromJson(Map<String, dynamic> json) {
     return InventarioAreaModel(
       inventarioAreaId: json['inventarioAreaId'],
       eppId: json['eppId'],
-      nombreEpp: json['eppNombre'] ?? json['nombreEpp'], // Backend puede usar ambos nombres
+      nombreEpp: json['eppNombre'] ?? json['nombreEpp'],
       codigoEpp: json['eppCodigoIdentificacion'] ?? json['codigoEpp'],
       cantidadActual: json['cantidadActual'],
       cantidadMinima: json['cantidadMinima'],
       cantidadMaxima: json['cantidadMaxima'],
       ubicacion: json['ubicacion'],
-      observaciones: json['observaciones'],
       ultimaActualizacion: DateTime.parse(json['ultimaActualizacion']),
       necesitaReposicion: json['necesitaReposicion'] ?? false,
-      porcentajeStock: json['porcentajeStock'] ?? 0,
+      porcentajeStock: json['porcentajeStock'],
+      tipoUso: json['tipoUso'] == 'CONSUMIBLE'
+          ? TipoUso.CONSUMIBLE
+          : TipoUso.DURADERO,
+      // <-- CAMBIOS: Parseando los nuevos campos del DTO
+      estadoPermiteUso: json['estadoPermiteUso'] ?? false,
+      estadoNombre: json['estadoNombre'],
+      estadoColorHex: json['estadoColorHex'],
     );
-  }
-
-  // Getters para el estado del stock
-  String get estadoStock {
-    if (necesitaReposicion) return 'BAJO';
-    if (porcentajeStock < 50) return 'MEDIO';
-    return 'ADECUADO';
-  }
-
-  Color get colorEstado {
-    if (necesitaReposicion) return Colors.red;
-    if (porcentajeStock < 50) return Colors.orange;
-    return Colors.green;
   }
 }

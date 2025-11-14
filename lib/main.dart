@@ -11,12 +11,14 @@ import 'data/repositories/inventario_repository.dart';
 import 'data/repositories/areas_repository.dart';
 import 'data/repositories/estado_epp_repository.dart';
 import 'data/repositories/trabajador_repository.dart';
+import 'data/repositories/entrega_repository.dart'; // ✅ NUEVO
 // Providers
 import 'presentation/providers/auth_provider.dart';
 import 'presentation/providers/inventario_provider.dart';
 import 'presentation/providers/areas_provider.dart';
 import 'presentation/providers/estado_epp_provider.dart';
 import 'presentation/providers/trabajador_provider.dart';
+import 'presentation/providers/entrega_provider.dart'; // ✅ NUEVO
 
 // Screens
 import 'presentation/screens/auth/login_screen.dart';
@@ -28,9 +30,11 @@ import 'presentation/screens/inventario/registrar_inventario_screen.dart';
 import 'presentation/screens/inventario/actualizar_inventario_screen.dart';
 import 'presentation/screens/areas/areas_screen.dart';
 import 'presentation/screens/areas/area_detalle_screen.dart';
+import 'presentation/screens/entregas/registrar_entrega_screen.dart';
 
 // Models
 import 'data/models/inventario_central_model.dart';
+import 'data/models/area_model.dart';
 
 void main() {
   runApp(const MyApp());
@@ -50,6 +54,7 @@ class MyApp extends StatelessWidget {
     final areasRepository = AreasRepository(apiService);
     final estadoEppRepository = EstadoEppRepository(apiService);
     final trabajadorRepository = TrabajadorRepository(apiService);
+    final entregaRepository = EntregaRepository(apiService);
 
     return MultiProvider(
       providers: [
@@ -72,6 +77,9 @@ class MyApp extends StatelessWidget {
         //  NUEVO PROVIDER
         ChangeNotifierProvider(
           create: (_) => TrabajadorProvider(trabajadorRepository),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => EntregaProvider(entregaRepository, inventarioRepository),
         ),
       ],
       child: MaterialApp(
@@ -124,6 +132,12 @@ class MyApp extends StatelessWidget {
               final areaId = settings.arguments as int;
               return MaterialPageRoute(
                 builder: (context) => AreaDetalleScreen(areaId: areaId),
+              );
+            case '/registrar-entrega':
+              final trabajador = settings.arguments as TrabajadorAreaModel;
+              return MaterialPageRoute(
+                builder: (context) =>
+                    RegistrarEntregaScreen(trabajador: trabajador),
               );
             default:
               return MaterialPageRoute(

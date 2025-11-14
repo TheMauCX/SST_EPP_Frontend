@@ -55,6 +55,7 @@ class AuthProvider extends ChangeNotifier {
       );
       
       _currentUser = UserModel(
+        userId: authResponse.usuarioId,
         nombreUsuario: authResponse.nombreUsuario,
         email: authResponse.email,
         roles: authResponse.roles,

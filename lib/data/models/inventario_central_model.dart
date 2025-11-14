@@ -1,5 +1,6 @@
 import 'estado_epp_model.dart';
 import 'package:flutter/material.dart';
+import 'catalogo_epp_model.dart';
 
 class InventarioCentralModel {
   final int? inventarioCentralId;
@@ -7,7 +8,8 @@ class InventarioCentralModel {
   
   final String? eppNombre;
   final String? eppCodigoIdentificacion;
-  
+  final TipoUso tipoUso;
+
   final int? estadoId;
   final String? estadoNombre;
   final String? estadoDescripcion;
@@ -33,6 +35,7 @@ class InventarioCentralModel {
     required this.eppId,
     this.eppNombre,
     this.eppCodigoIdentificacion,
+    required this.tipoUso,
     this.estadoId,
     this.estadoNombre,
     this.estadoDescripcion,
@@ -106,6 +109,9 @@ class InventarioCentralModel {
       eppId: json['eppId'] as int,
       eppNombre: json['eppNombre'] as String?,
       eppCodigoIdentificacion: json['eppCodigoIdentificacion'] as String?,
+      tipoUso: json['tipoUso'] == 'CONSUMIBLE' 
+          ? TipoUso.CONSUMIBLE 
+          : TipoUso.DURADERO,
       estadoId: json['estadoId'] as int?,
       estadoNombre: json['estadoNombre'] as String?,
       estadoDescripcion: json['estadoDescripcion'] as String?,
