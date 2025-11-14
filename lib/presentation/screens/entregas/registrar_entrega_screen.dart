@@ -26,6 +26,7 @@ class _RegistrarEntregaScreenState extends State<RegistrarEntregaScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final provider = context.read<EntregaProvider>();
       provider.limpiarEntrega();
+      // Carga el inventario (consumible y durable) de ESA área
       provider.loadCatalogosParaEntrega(widget.trabajador.areaId);
     });
   }
@@ -40,7 +41,6 @@ class _RegistrarEntregaScreenState extends State<RegistrarEntregaScreen> {
     final provider = context.read<EntregaProvider>();
     final authProvider = context.read<AuthProvider>();
 
-    // El ID del Jefe de Área es el ID del usuario logueado
     final jefeAreaId = authProvider.currentUser?.userId;
     if (jefeAreaId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -224,8 +224,8 @@ class _RegistrarEntregaScreenState extends State<RegistrarEntregaScreen> {
                       color: AppColors.primary,
                     ),
                     title: Text(item.epp.nombreEpp),
-                    // CORRECCIÓN: Mostrar cantidad para ambos, ya que la instancia aún no existe
-                    subtitle: Text('Cantidad: ${item.cantidad ?? 0}'),
+                    // AMBOS muestran cantidad, porque el código de serie aún no existe
+                    subtitle: Text('Cantidad: ${item.cantidad ?? 0} (Estado: ${item.estadoNombre ?? 'N/A'})'),
                     trailing: IconButton(
                       icon: const Icon(Icons.remove_circle, color: AppColors.error),
                       onPressed: () => provider.removerItem(index),
@@ -244,12 +244,9 @@ class _RegistrarEntregaScreenState extends State<RegistrarEntregaScreen> {
     showDialog(
       context: context,
       builder: (dialogContext) {
-        // Usamos un Builder para que el Provider esté en el contexto correcto
         return Builder(
           builder: (context) {
-            // Este es el provider de la PANTALLA, no del diálogo
             final entregaProvider = Provider.of<EntregaProvider>(context);
-
             return _AgregarEppDialog(
               provider: entregaProvider,
               areaId: widget.trabajador.areaId,
@@ -261,7 +258,7 @@ class _RegistrarEntregaScreenState extends State<RegistrarEntregaScreen> {
   }
 }
 
-// --- Diálogo para Agregar EPP (Consumible o Durable) ---
+// --- Diálogo para Agregar EPP (CORREGIDO) ---
 
 class _AgregarEppDialog extends StatefulWidget {
   final EntregaProvider provider;
@@ -280,18 +277,15 @@ class _AgregarEppDialogState extends State<_AgregarEppDialog> {
 
   // EPP seleccionado (del catálogo)
   CatalogoEppModel? _eppSeleccionado;
-
-  // Estado del diálogo
-  InventarioAreaModel? _inventarioSeleccionado; // <-- Usaremos este para ambos
-  // InstanciaEppModel? _instanciaSeleccionada; // <-- YA NO SE USA
+  // Inventario seleccionado (para saber stock y estado)
+  InventarioAreaModel? _inventarioSeleccionado;
 
   void _onEppSeleccionado(dynamic epp) {
     setState(() {
       _eppSeleccionado = null;
       _inventarioSeleccionado = null;
-      // _instanciaSeleccionada = null; // <-- YA NO SE USA
 
-      // AMBOS, consumibles y duraderos, ahora son 'InventarioAreaModel'
+      // AMBOS tipos (consumible y durable) ahora son InventarioAreaModel
       if (epp is InventarioAreaModel) {
         _inventarioSeleccionado = epp;
         _eppSeleccionado = CatalogoEppModel(
@@ -300,7 +294,6 @@ class _AgregarEppDialogState extends State<_AgregarEppDialog> {
           nombreEpp: epp.nombreEpp,
           tipoUso: epp.tipoUso,
         );
-        // YA NO SE CARGAN INSTANCIAS
       }
     });
   }
@@ -308,16 +301,13 @@ class _AgregarEppDialogState extends State<_AgregarEppDialog> {
   void _confirmarAgregar() {
     if (!_formKey.currentState!.validate() || _eppSeleccionado == null) return;
 
-    // final esDurable = _eppSeleccionado!.tipoUso == TipoUso.DURADERO; // Ya no es necesario
-
-    // --- VALIDACIÓN DE INSTANCIA ELIMINADA ---
-    // if (esDurable && _instanciaSeleccionada == null) { ... }
-
     final item = ItemEntregaSeleccionado(
       epp: _eppSeleccionado!,
       motivo: _motivoController.text,
-      cantidad: int.parse(_cantidadController.text), // <-- Cantidad para ambos
-      instancia: null, // <-- Siempre nulo al crear
+      cantidad: int.parse(_cantidadController.text),
+      instancia: null, 
+      // CAMBIO: Se captura el estado del item de inventario seleccionado
+      estadoNombre: _inventarioSeleccionado?.estadoNombre,
     );
 
     widget.provider.agregarItem(item);
@@ -338,13 +328,9 @@ class _AgregarEppDialogState extends State<_AgregarEppDialog> {
               _buildEppSelector(),
               const SizedBox(height: 16),
               if (_eppSeleccionado != null) ...[
-                // Mostrar campo de cantidad para AMBOS tipos
+                
+                // Se usa el mismo campo de cantidad para ambos
                 _buildCantidadFields(),
-                // --- CAMPO DE INSTANCIA ELIMINADO ---
-                // if (_eppSeleccionado!.tipoUso == TipoUso.CONSUMIBLE)
-                //   _buildConsumibleFields()
-                // else
-                //   _buildDurableFields(),
                 
                 const SizedBox(height: 16),
                 TextFormField(
@@ -371,10 +357,9 @@ class _AgregarEppDialogState extends State<_AgregarEppDialog> {
   }
 
   Widget _buildEppSelector() {
-    // Lista combinada de EPPs disponibles
     final List<DropdownMenuItem<dynamic>> itemsDropdown = [];
 
-    // Agregar consumibles del área
+    // --- CONSUMIBLES (InventarioAreaModel) ---
     itemsDropdown.add(const DropdownMenuItem(
       enabled: false,
       child: Text('CONSUMIBLES (En esta Área)', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -382,27 +367,29 @@ class _AgregarEppDialogState extends State<_AgregarEppDialog> {
     itemsDropdown.addAll(widget.provider.consumiblesDisponibles.map((item) {
       return DropdownMenuItem<InventarioAreaModel>(
         value: item,
-        child: Text('${item.nombreEpp} (Disp: ${item.cantidadActual})'),
+        // CAMBIO: Mostrar estado
+        child: Text('${item.nombreEpp} (${item.estadoNombre}) - Disp: ${item.cantidadActual}'),
       );
     }));
 
-    // Agregar duraderos del área (CORREGIDO)
+    // --- DURADEROS (Ahora también InventarioAreaModel) ---
     itemsDropdown.add(const DropdownMenuItem(
       enabled: false,
       child: Text('DURADEROS (En esta Área)', style: TextStyle(fontWeight: FontWeight.bold)),
     ));
-    itemsDropdown.addAll(widget.provider.duraderosDisponibles.map((item) { // <-- Ahora es InventarioAreaModel
-      return DropdownMenuItem<InventarioAreaModel>( // <-- CORREGIDO
+    itemsDropdown.addAll(widget.provider.duraderosDisponibles.map((item) {
+      return DropdownMenuItem<InventarioAreaModel>( 
         value: item,
-        child: Text('${item.nombreEpp} (Disp: ${item.cantidadActual})'), // <-- CORREGIDO
+         // CAMBIO: Mostrar estado
+        child: Text('${item.nombreEpp} (${item.estadoNombre}) - Disp: ${item.cantidadActual}'),
       );
     }));
 
-    // Mostrar un mensaje si ambas listas están vacías
+    // Mensaje si no hay stock de NADA
     if (widget.provider.consumiblesDisponibles.isEmpty && widget.provider.duraderosDisponibles.isEmpty) {
       itemsDropdown.add(const DropdownMenuItem(
         enabled: false,
-        child: Text('No hay EPPs con stock "NUEVO" en esta área.'),
+        child: Text('No hay EPPs con stock usable en esta área.'),
       ));
     }
 
@@ -434,6 +421,4 @@ class _AgregarEppDialogState extends State<_AgregarEppDialog> {
       },
     );
   }
-
-  // --- WIDGET _buildDurableFields() ELIMINADO ---
 }

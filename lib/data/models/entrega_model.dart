@@ -6,18 +6,17 @@ class ItemEntregaRequestDTO {
   final String motivo;
   final int? cantidad; // Para consumibles Y duraderos
   final int? instanciaEppId; // Para duraderos (en otros flujos)
-  final String? estadoNombre; // <-- CORRECCIÓN: Añadido para coincidir con Postman
+  final String? estadoNombre; // <-- CAMBIO: Se mantiene
 
   ItemEntregaRequestDTO({
     required this.eppId,
     required this.motivo,
     this.cantidad,
     this.instanciaEppId,
-    this.estadoNombre, // <-- CORRECCIÓN: Añadido
+    this.estadoNombre, // <-- CAMBIO: Se mantiene
   });
 
   Map<String, dynamic> toJson() {
-    // CORRECCIÓN: Se crea un mapa dinámico para omitir campos nulos
     final Map<String, dynamic> data = {
       'eppId': eppId,
       'motivo': motivo,
@@ -26,8 +25,6 @@ class ItemEntregaRequestDTO {
     if (cantidad != null) {
       data['cantidad'] = cantidad;
     }
-    // Si la instancia NO es nula, se agrega. Si ES nula, se OMITE.
-    // Esto evita enviar "instanciaEppId: null"
     if (instanciaEppId != null) {
       data['instanciaEppId'] = instanciaEppId;
     }
@@ -57,7 +54,6 @@ class EntregaEppRequestDTO {
   });
 
   Map<String, dynamic> toJson() {
-    // CORRECCIÓN: Se crea un mapa dinámico para omitir campos nulos
     final Map<String, dynamic> data = {
       'trabajadorId': trabajadorId,
       'jefeAreaId': jefeAreaId,
@@ -94,7 +90,6 @@ class InstanciaEppModel {
   factory InstanciaEppModel.fromJson(Map<String, dynamic> json) {
     return InstanciaEppModel(
       instanciaEppId: json['instanciaEppId'],
-      // El backend anida 'epp' y 'estado'
       eppId: json['epp'] != null ? json['epp']['eppId'] : json['eppId'],
       codigoSerie: json['codigoSerie'],
       estadoNombre: json['estado'] != null ? json['estado']['nombre'] : json['estadoNombre'],
@@ -109,22 +104,24 @@ class ItemEntregaSeleccionado {
   final String motivo;
   final int? cantidad; // Para consumibles Y duraderos
   final InstanciaEppModel? instancia; // Para duraderos (en otras vistas)
+  final String? estadoNombre; // <-- CAMBIO: Añadido
 
   ItemEntregaSeleccionado({
     required this.epp,
     required this.motivo,
     this.cantidad,
     this.instancia,
+    this.estadoNombre, // <-- CAMBIO: Añadido
   });
 
   // Convertir a DTO para enviar al API
-  ItemEntregaRequestDTO toRequestDTO({String? estadoNombre}) {
+  ItemEntregaRequestDTO toRequestDTO() {
     return ItemEntregaRequestDTO(
       eppId: epp.catalogoEppId!,
       motivo: motivo,
       cantidad: cantidad,
       instanciaEppId: instancia?.instanciaEppId,
-      estadoNombre: estadoNombre, // <-- CORRECCIÓN: Añadido
+      estadoNombre: estadoNombre, // <-- CAMBIO: Usa el estado guardado
     );
   }
 }

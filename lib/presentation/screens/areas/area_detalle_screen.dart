@@ -497,7 +497,7 @@ class _TrabajadoresTab extends StatelessWidget {
                             ),
                             const SizedBox(width: 8),
                             // Solo Jefes de Área y Supervisores pueden entregar
-                            if (RoleHelper.esJefeArea(userRole) || RoleHelper.esSupervisor(userRole))
+                            if (RoleHelper.esJefeArea(userRole) || RoleHelper.esSupervisor(userRole) || RoleHelper.esAdministrador(userRole))
                               IconButton(
                                 icon: const Icon(Icons.add_task),
                                 color: AppColors.primary,

@@ -32,7 +32,7 @@ class AreaModel {
       descripcion: json['descripcion'],
       ubicacion: json['ubicacion'],
       responsableId: json['responsableId'],
-      nombreResponsable: json['nombreResponsable'],
+      nombreResponsable: json['responsableNombre'], // Corregido
       activo: json['activo'] ?? true,
       fechaCreacion: DateTime.parse(json['fechaCreacion']),
     );
@@ -61,7 +61,7 @@ class TrabajadorAreaModel {
   final String apellidos;
   final String? puesto;
   final String? codigoQr;
-  final int areaId;  // AGREGADO para poder filtrar
+  final int areaId;
   final bool activo;
 
   TrabajadorAreaModel({
@@ -83,10 +83,11 @@ class TrabajadorAreaModel {
       dni: json['dni'],
       nombres: json['nombres'],
       apellidos: json['apellidos'],
-      puesto: json['cargo'], // Corrección: El DTO de backend usa 'cargo'
+      puesto: json['cargo'], // Corregido de 'puesto' a 'cargo'
       codigoQr: json['codigoQrPhotocheck'],
-      areaId: json['areaId'], // Debe venir del backend
-      activo: json['estado'] == 'ACTIVO', // Corrección: Mapear 'estado'
+      areaId: json['areaId'],
+      // El backend envía 'estado' como "ACTIVO", "INACTIVO", etc.
+      activo: (json['estado'] ?? 'INACTIVO') == 'ACTIVO',
     );
   }
 }
@@ -105,10 +106,9 @@ class InventarioAreaModel {
   final bool necesitaReposicion;
   final int? porcentajeStock;
   final TipoUso tipoUso;
-  final bool estadoPermiteUso;
-  final String? estadoNombre; // <-- CORRECCIÓN: Añadido
-  final String estadoStock;
-  final Color colorEstado;
+  final bool estadoPermiteUso; // <-- CAMBIO: Se parsea
+  final String? estadoNombre; // <-- CAMBIO: Se parsea
+  final String? estadoColorHex; // <-- CAMBIO: Se parsea
 
   InventarioAreaModel({
     required this.inventarioAreaId,
@@ -124,32 +124,34 @@ class InventarioAreaModel {
     this.porcentajeStock,
     required this.tipoUso,
     required this.estadoPermiteUso,
-    this.estadoNombre, // <-- CORRECCIÓN: Añadido
-    required this.estadoStock,
-    required this.colorEstado,
+    this.estadoNombre,
+    this.estadoColorHex,
   });
 
-  factory InventarioAreaModel.fromJson(Map<String, dynamic> json) {
-    final bool necesitaRepo = json['necesitaReposicion'] ?? false;
-    final int? porcentaje = json['porcentajeStock'];
-    String estadoStockCalculado;
-    Color colorEstadoCalculado;
+  String get estadoStock {
+    if (necesitaReposicion) return 'BAJO';
+    if ((porcentajeStock ?? 100) < 50) return 'MEDIO';
+    return 'ADECUADO';
+  }
 
-    if (necesitaRepo) {
-      estadoStockCalculado = 'BAJO';
-      colorEstadoCalculado = Colors.red;
-    } else if (porcentaje != null && porcentaje < 50) {
-      estadoStockCalculado = 'MEDIO';
-      colorEstadoCalculado = Colors.orange;
-    } else {
-      estadoStockCalculado = 'ADECUADO';
-      colorEstadoCalculado = Colors.green;
+  Color get colorEstado {
+    if (estadoColorHex != null) {
+      try {
+        return Color(int.parse(estadoColorHex!.replaceFirst('#', '0xFF')));
+      } catch (e) {
+        // Fallback si el color es malo
+      }
     }
-    
+    if (necesitaReposicion) return Colors.red;
+    if ((porcentajeStock ?? 100) < 50) return Colors.orange;
+    return Colors.green;
+  }
+
+  factory InventarioAreaModel.fromJson(Map<String, dynamic> json) {
     return InventarioAreaModel(
       inventarioAreaId: json['inventarioAreaId'],
       eppId: json['eppId'],
-      nombreEpp: json['eppNombre'] ?? json['nombreEpp'], // Backend puede usar ambos nombres
+      nombreEpp: json['eppNombre'] ?? json['nombreEpp'],
       codigoEpp: json['eppCodigoIdentificacion'] ?? json['codigoEpp'],
       cantidadActual: json['cantidadActual'],
       cantidadMinima: json['cantidadMinima'],
@@ -161,10 +163,10 @@ class InventarioAreaModel {
       tipoUso: json['tipoUso'] == 'CONSUMIBLE'
           ? TipoUso.CONSUMIBLE
           : TipoUso.DURADERO,
+      // <-- CAMBIOS: Parseando los nuevos campos del DTO
       estadoPermiteUso: json['estadoPermiteUso'] ?? false,
-      estadoNombre: json['estadoNombre'], // <-- CORRECCIÓN: Mapeado
-      estadoStock: estadoStockCalculado,
-      colorEstado: colorEstadoCalculado,
+      estadoNombre: json['estadoNombre'],
+      estadoColorHex: json['estadoColorHex'],
     );
   }
 }

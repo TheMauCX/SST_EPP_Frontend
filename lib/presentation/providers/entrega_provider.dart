@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import '../../data/models/catalogo_epp_model.dart';
 import '../../data/models/entrega_model.dart';
 import '../../data/models/area_model.dart'; // Importar InventarioAreaModel
@@ -54,9 +54,9 @@ class EntregaProvider extends ChangeNotifier {
       final inventarioCompleto =
           await _inventarioRepository.obtenerInventarioPorArea(areaId);
 
-      // Filtramos por estado "NUEVO"
+      // CAMBIO: Filtramos por 'estadoPermiteUso' en lugar de 'NUEVO'
       final inventarioUtilizable = inventarioCompleto
-          .where((item) => item.estadoNombre?.toUpperCase() == 'NUEVO') 
+          .where((item) => item.estadoPermiteUso == true && item.cantidadActual > 0) 
           .toList();
       
       _consumiblesDisponibles = inventarioUtilizable
@@ -120,9 +120,9 @@ class EntregaProvider extends ChangeNotifier {
         observaciones: observaciones,
         firmaDigital: null, 
         items: _itemsParaEntrega.map((item) {
-          // CORRECCIÓN: Usamos el método 'toRequestDTO' y le pasamos
-          // el estado del que queremos descontar, igual que en Postman.
-          return item.toRequestDTO(estadoNombre: "NUEVO");
+          // CAMBIO: Ahora usa el 'estadoNombre' guardado en el item
+          // en lugar de hardcodear "NUEVO"
+          return item.toRequestDTO();
         }).toList(),
       );
 
