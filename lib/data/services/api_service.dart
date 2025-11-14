@@ -135,7 +135,22 @@ class ApiService {
       throw _handleError(e);
     }
   }
-  
+  // ✅ NUEVO: Método PATCH añadido
+  Future<Response> patch(
+    String endpoint, {
+    dynamic data,
+    Map<String, dynamic>? queryParameters,
+  }) async {
+    try {
+      return await _dio.patch(
+        endpoint,
+        data: data,
+        queryParameters: queryParameters,
+      );
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
   // DELETE request
   Future<Response> delete(
     String endpoint, {
