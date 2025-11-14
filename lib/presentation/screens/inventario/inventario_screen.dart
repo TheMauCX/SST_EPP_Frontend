@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/role_helper.dart';
+// Importa los modelos necesarios
+import '../../../data/models/catalogo_epp_model.dart';
+import '../../../data/models/inventario_central_model.dart';
+import '../../../data/models/ajuste_inventario_dto.dart'; // ✅ NUEVO
 import '../../providers/inventario_provider.dart';
 import '../../providers/auth_provider.dart';
 import 'actualizar_inventario_screen.dart';
@@ -307,6 +311,13 @@ class _InventarioScreenState extends State<InventarioScreen> {
                   itemCount: inventarioFiltrado.length,
                   itemBuilder: (context, index) {
                     final item = inventarioFiltrado[index];
+                    // --- Lógica para Tipo Uso ---
+                    final String tipoUsoStr = item.tipoUso.name[0] +
+                        item.tipoUso.name.substring(1).toLowerCase();
+                    final tipoUsoColor = item.tipoUso == TipoUso.DURADERO
+                        ? AppColors.info
+                        : AppColors.secondary;
+                    // --- FIN Lógica ---
 
                     return Card(
                       margin: const EdgeInsets.only(bottom: 12),
@@ -317,6 +328,7 @@ class _InventarioScreenState extends State<InventarioScreen> {
                       child: InkWell(
                         borderRadius: BorderRadius.circular(12),
                         onTap: () {
+                          // ✅ CORRECCIÓN: 'item' se pasa aquí
                           _showDetailDialog(context, item);
                         },
                         child: Padding(
@@ -398,6 +410,13 @@ class _InventarioScreenState extends State<InventarioScreen> {
                                             Colors.grey,
                                           ),
                                         ),
+                                        const SizedBox(width: 8),
+                                        Flexible(
+                                          child: _buildInfoChip(
+                                            tipoUsoStr, // 'Durable' o 'Consumible'
+                                            tipoUsoColor,
+                                          ),
+                                        ),
                                       ],
                                     ),
                                   ],
@@ -413,10 +432,24 @@ class _InventarioScreenState extends State<InventarioScreen> {
 
                                   final puedeActualizar = RoleHelper.puedeActualizarInventario(userRole);
                                   final puedeEliminar = RoleHelper.puedeCrearEliminarCatalogo(userRole);
+                                  
+                                  // ✅ NUEVO: Permiso para ajustar
+                                  final puedeAjustar = RoleHelper.puedeActualizarInventario(userRole);
+
 
                                   return Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
+                                      // ✅ NUEVO: Botón de Ajustar Stock
+                                      if (puedeAjustar)
+                                        IconButton(
+                                          icon: const Icon(Icons.sync_alt),
+                                          color: AppColors.warning,
+                                          tooltip: 'Ajustar Stock',
+                                          onPressed: () {
+                                            _showAjustarStockDialog(context, item, authProvider.currentUser?.userId);
+                                          },
+                                        ),
                                       if (puedeActualizar)
                                         IconButton(
                                           icon: const Icon(Icons.edit),
@@ -442,6 +475,7 @@ class _InventarioScreenState extends State<InventarioScreen> {
                                           icon: const Icon(Icons.delete),
                                           color: AppColors.error,
                                           tooltip: 'Eliminar inventario',
+                                          // ✅ CORRECCIÓN: 'item' se pasa aquí
                                           onPressed: () => _confirmarEliminacion(context, item),
                                         ),
                                     ],
@@ -619,7 +653,8 @@ class _InventarioScreenState extends State<InventarioScreen> {
   }
 
   // DIÁLOGO DE CONFIRMACIÓN DE ELIMINACIÓN
-  void _confirmarEliminacion(BuildContext context, item) {
+  // ✅ CORRECCIÓN: Se añadió el tipo 'InventarioCentralModel' al parámetro 'item'
+  void _confirmarEliminacion(BuildContext context, InventarioCentralModel item) {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
@@ -696,7 +731,8 @@ class _InventarioScreenState extends State<InventarioScreen> {
     );
   }
 
-  void _showDetailDialog(context, item) {
+  // ✅ CORRECCIÓN: Se añadió el tipo 'InventarioCentralModel' al parámetro 'item'
+  void _showDetailDialog(BuildContext context, InventarioCentralModel item) {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
@@ -727,6 +763,12 @@ class _InventarioScreenState extends State<InventarioScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               _buildDetailRow('Código', item.eppCodigoIdentificacion ?? 'N/A'),
+              // ✅ CORRECCIÓN: 'item.tipoUso.name' ahora funcionará
+              _buildDetailRow(
+                'Tipo de Uso',
+                item.tipoUso.name[0] +
+                    item.tipoUso.name.substring(1).toLowerCase(),
+              ),
 
               if (item.estadoNombre != null) ...[
                 const Divider(),
@@ -844,6 +886,248 @@ class _InventarioScreenState extends State<InventarioScreen> {
           ),
         ],
       ),
+    );
+  }
+  
+  // ✅ NUEVO: Diálogo para Ajustar Stock
+  void _showAjustarStockDialog(BuildContext context, InventarioCentralModel item, int? usuarioId) {
+    if (usuarioId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Error: Usuario no identificado. No se puede ajustar stock.'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return;
+    }
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) {
+        return _AjustarStockDialog(
+          item: item,
+          usuarioId: usuarioId,
+          onAjusteExitoso: () {
+            _cargarInventario();
+          },
+        );
+      },
+    );
+  }
+}
+
+// ✅ NUEVO: Widget de Diálogo para Ajustar Stock
+class _AjustarStockDialog extends StatefulWidget {
+  final InventarioCentralModel item;
+  final int usuarioId;
+  final VoidCallback onAjusteExitoso;
+
+  const _AjustarStockDialog({
+    required this.item,
+    required this.usuarioId,
+    required this.onAjusteExitoso,
+  });
+
+  @override
+  State<_AjustarStockDialog> createState() => _AjustarStockDialogState();
+}
+
+class _AjustarStockDialogState extends State<_AjustarStockDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _cantidadController = TextEditingController();
+  final _motivoController = TextEditingController();
+  String _tipoAjuste = 'INGRESO'; // "INGRESO" o "SALIDA"
+
+  @override
+  void dispose() {
+    _cantidadController.dispose();
+    _motivoController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _handleSubmit() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    final provider = context.read<InventarioProvider>();
+    final cantidad = int.tryParse(_cantidadController.text);
+
+    if (cantidad == null) return;
+
+    final dto = AjusteInventarioDTO(
+      cantidadAjuste: cantidad,
+      motivo: _motivoController.text.trim(),
+      tipoAjuste: _tipoAjuste,
+      usuarioResponsableId: widget.usuarioId,
+    );
+
+    final success = await provider.ajustarStock(
+      widget.item.inventarioCentralId!,
+      dto,
+    );
+
+    if (!mounted) return;
+
+    if (success) {
+      Navigator.pop(context);
+      widget.onAjusteExitoso(); // Llama al callback para recargar
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Stock ajustado correctamente'),
+          backgroundColor: AppColors.success,
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(provider.errorMessage ?? 'Error al ajustar stock'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = context.watch<InventarioProvider>();
+
+    return AlertDialog(
+      title: const Row(
+        children: [
+          Icon(Icons.sync_alt, color: AppColors.warning),
+          SizedBox(width: 12),
+          Text('Ajustar Stock'),
+        ],
+      ),
+      content: Form(
+        key: _formKey,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                widget.item.eppNombre ?? 'EPP Seleccionado',
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+              Text(
+                'Stock Actual: ${widget.item.cantidadActual} | Estado: ${widget.item.estadoNombre}',
+                style: TextStyle(fontSize: 13, color: Colors.grey[600]),
+              ),
+              const SizedBox(height: 24),
+              
+              // Selector de Tipo de Ajuste
+              Text(
+                'Tipo de Ajuste *',
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w500,
+                    ),
+              ),
+              const SizedBox(height: 8),
+              SegmentedButton<String>(
+                style: SegmentedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  backgroundColor: Colors.grey[200],
+                  foregroundColor: Colors.grey[700],
+                  selectedBackgroundColor: _tipoAjuste == 'INGRESO' 
+                      ? AppColors.success.withOpacity(0.9)
+                      : AppColors.error.withOpacity(0.9),
+                  selectedForegroundColor: Colors.white,
+                ),
+                segments: const [
+                  ButtonSegment(
+                    value: 'INGRESO',
+                    label: Text('Ingreso'),
+                    icon: Icon(Icons.add),
+                  ),
+                  ButtonSegment(
+                    value: 'SALIDA',
+                    label: Text('Salida'),
+                    icon: Icon(Icons.remove),
+                  ),
+                ],
+                selected: {_tipoAjuste},
+                onSelectionChanged: (Set<String> newSelection) {
+                  setState(() {
+                    _tipoAjuste = newSelection.first;
+                  });
+                },
+              ),
+              const SizedBox(height: 16),
+              
+              // Campo de Cantidad
+              TextFormField(
+                controller: _cantidadController,
+                decoration: const InputDecoration(
+                  labelText: 'Cantidad a Ajustar *',
+                  hintText: 'Ej: 10',
+                  prefixIcon: Icon(Icons.numbers),
+                  border: OutlineInputBorder(),
+                ),
+                keyboardType: TextInputType.number,
+                validator: (value) {
+                  if (value == null || value.isEmpty) {
+                    return 'Campo requerido';
+                  }
+                  final cant = int.tryParse(value);
+                  if (cant == null || cant <= 0) {
+                    return 'Debe ser un número mayor a 0';
+                  }
+                  if (_tipoAjuste == 'SALIDA' &&
+                      cant > widget.item.cantidadActual) {
+                    return 'No se puede sacar más de lo que hay (${widget.item.cantidadActual})';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 16),
+              
+              // Campo de Motivo
+              TextFormField(
+                controller: _motivoController,
+                decoration: const InputDecoration(
+                  labelText: 'Motivo del Ajuste *',
+                  hintText: 'Ej: Corrección de conteo',
+                  prefixIcon: Icon(Icons.description_outlined),
+                  border: OutlineInputBorder(),
+                ),
+                maxLines: 3,
+                validator: (value) {
+                  if (value == null || value.trim().isEmpty) {
+                    return 'El motivo es obligatorio';
+                  }
+                  return null;
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: provider.isAdjusting ? null : () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+        ElevatedButton(
+          onPressed: provider.isAdjusting ? null : _handleSubmit,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: _tipoAjuste == 'INGRESO' 
+                ? AppColors.success 
+                : AppColors.error,
+            foregroundColor: Colors.white,
+          ),
+          child: provider.isAdjusting
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+              : const Text('Confirmar Ajuste'),
+        ),
+      ],
     );
   }
 }
