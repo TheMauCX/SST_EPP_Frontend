@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/role_helper.dart';
+import '../../../data/models/catalogo_epp_model.dart';
 import '../../providers/inventario_provider.dart';
 import '../../providers/auth_provider.dart';
 import 'actualizar_inventario_screen.dart';
@@ -104,8 +105,6 @@ class _InventarioScreenState extends State<InventarioScreen> {
           ),
         ],
       ),
-
-      // BOTONES CON CONTROL DE ROLES
       floatingActionButton: Consumer<AuthProvider>(
         builder: (context, authProvider, _) {
           final userRole = RoleHelper.obtenerRolPrimario(authProvider.user?.roles);
@@ -113,7 +112,6 @@ class _InventarioScreenState extends State<InventarioScreen> {
           final puedeCrearCatalogo = RoleHelper.puedeCrearEliminarCatalogo(userRole);
           final puedeAgregarInventario = RoleHelper.puedeAgregarInventario(userRole);
 
-          // Si no tiene permisos, no mostrar botones
           if (!puedeCrearCatalogo && !puedeAgregarInventario) {
             return const SizedBox.shrink();
           }
@@ -121,7 +119,6 @@ class _InventarioScreenState extends State<InventarioScreen> {
           return Column(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
-              // Botón "Nuevo EPP" - Solo ADMINISTRADOR
               if (puedeCrearCatalogo)
                 FloatingActionButton.extended(
                   heroTag: 'btn_catalogo',
@@ -138,7 +135,6 @@ class _InventarioScreenState extends State<InventarioScreen> {
               if (puedeCrearCatalogo && puedeAgregarInventario)
                 const SizedBox(height: 16),
 
-              // Botón "Agregar a Inventario" - ADMIN, SUPERVISOR, JEFE_AREA
               if (puedeAgregarInventario)
                 FloatingActionButton.extended(
                   heroTag: 'btn_inventario',
@@ -307,6 +303,13 @@ class _InventarioScreenState extends State<InventarioScreen> {
                   itemCount: inventarioFiltrado.length,
                   itemBuilder: (context, index) {
                     final item = inventarioFiltrado[index];
+                    // --- CAMBIO 1: Lógica para Tipo Uso ---
+                    final String tipoUsoStr = item.tipoUso.name[0] +
+                        item.tipoUso.name.substring(1).toLowerCase();
+                    final tipoUsoColor = item.tipoUso == TipoUso.DURADERO
+                        ? AppColors.info
+                        : AppColors.secondary;
+                    // --- FIN CAMBIO 1 ---
 
                     return Card(
                       margin: const EdgeInsets.only(bottom: 12),
@@ -398,6 +401,15 @@ class _InventarioScreenState extends State<InventarioScreen> {
                                             Colors.grey,
                                           ),
                                         ),
+                                        // --- CAMBIO 1: Chip Tipo Uso ---
+                                        const SizedBox(width: 8),
+                                        Flexible(
+                                          child: _buildInfoChip(
+                                            tipoUsoStr, // 'Durable' o 'Consumible'
+                                            tipoUsoColor,
+                                          ),
+                                        ),
+                                        // --- FIN CAMBIO 1 ---
                                       ],
                                     ),
                                   ],
@@ -727,6 +739,10 @@ class _InventarioScreenState extends State<InventarioScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               _buildDetailRow('Código', item.eppCodigoIdentificacion ?? 'N/A'),
+              _buildDetailRow(
+                'Tipo de Uso',
+                item.tipoUso.name[0] + item.tipoUso.name.substring(1).toLowerCase(),
+              ),
 
               if (item.estadoNombre != null) ...[
                 const Divider(),

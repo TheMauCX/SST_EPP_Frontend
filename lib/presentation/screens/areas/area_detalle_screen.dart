@@ -9,6 +9,7 @@ import '../../../data/models/inventario_central_model.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/role_helper.dart';
 import 'widgets/registrar_trabajador_dialog.dart';
+import '../../../data/models/catalogo_epp_model.dart';
 
 class AreaDetalleScreen extends StatefulWidget {
   final int areaId;
@@ -42,7 +43,6 @@ class _AreaDetalleScreenState extends State<AreaDetalleScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      // --- CAMBIO DE DISEÑO 2: El AppBar se mueve dentro de NestedScrollView ---
       body: Consumer<AreasProvider>(
         builder: (context, provider, _) {
           if (provider.isLoadingDetalle) {
@@ -61,7 +61,6 @@ class _AreaDetalleScreenState extends State<AreaDetalleScreen>
             return const Center(child: Text('Área no encontrada'));
           }
 
-          // --- CAMBIO DE DISEÑO 2: Se usa NestedScrollView para el encabezado colapsable ---
           return NestedScrollView(
             headerSliverBuilder: (context, innerBoxIsScrolled) {
               return [
@@ -77,9 +76,9 @@ class _AreaDetalleScreenState extends State<AreaDetalleScreen>
                       },
                     ),
                   ],
-                  pinned: true, // Mantiene el AppBar (y los tabs) visible
-                  floating: true, // Hace que el AppBar aparezca al hacer scroll hacia arriba
-                  forceElevated: innerBoxIsScrolled, // Muestra sombra al hacer scroll
+                  pinned: true,
+                  floating: true,
+                  forceElevated: innerBoxIsScrolled,
                   bottom: TabBar(
                     controller: _tabController,
                     tabs: const [
@@ -88,7 +87,6 @@ class _AreaDetalleScreenState extends State<AreaDetalleScreen>
                     ],
                   ),
                 ),
-                // Este adaptador contiene el contenido que SÍ se va a colapsar
                 SliverToBoxAdapter(
                   child: Column(
                     children: [
@@ -100,7 +98,6 @@ class _AreaDetalleScreenState extends State<AreaDetalleScreen>
                 ),
               ];
             },
-            // El body es el contenido de los tabs
             body: TabBarView(
               controller: _tabController,
               children: [
@@ -109,14 +106,12 @@ class _AreaDetalleScreenState extends State<AreaDetalleScreen>
               ],
             ),
           );
-          // --- FIN CAMBIO DE DISEÑO 2 ---
         },
       ),
     );
   }
 }
 
-// ... (Widget _AreaHeader sin cambios) ...
 class _AreaHeader extends StatelessWidget {
   final AreaModel area;
   const _AreaHeader({required this.area});
@@ -187,8 +182,6 @@ class _AreaHeader extends StatelessWidget {
   }
 }
 
-
-// ... (Widget _AreaStats sin cambios) ...
 class _AreaStats extends StatelessWidget {
   final AreasProvider provider;
   const _AreaStats({required this.provider});
@@ -232,8 +225,6 @@ class _AreaStats extends StatelessWidget {
   }
 }
 
-
-// ... (Widget _StatCard sin cambios) ...
 class _StatCard extends StatelessWidget {
   final IconData icon;
   final String label;
@@ -273,8 +264,6 @@ class _StatCard extends StatelessWidget {
   }
 }
 
-
-// ... (Widget _InventarioTab sin cambios) ...
 class _InventarioTab extends StatelessWidget {
   final int areaId;
   final AreasProvider provider;
@@ -329,7 +318,6 @@ class _InventarioTab extends StatelessWidget {
           child: provider.inventarioArea.isEmpty
               ? const _EmptyInventory()
               : ListView.builder(
-                  // El padding ahora está aquí para que el scroll inicie bien
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                   itemCount: provider.inventarioArea.length,
                   itemBuilder: (context, index) {
@@ -357,13 +345,38 @@ class _InventarioTab extends StatelessWidget {
   }
 }
 
-// ... (Widget _InventarioCard sin cambios) ...
 class _InventarioCard extends StatelessWidget {
   final InventarioAreaModel item;
   const _InventarioCard({required this.item});
 
+  // Helper para crear los chips
+  Widget _buildChip(String label, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.bold,
+            color: color),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    // --- CAMBIO 2: Lógica para Tipo Uso ---
+    final String tipoUsoStr = item.tipoUso.name[0] +
+        item.tipoUso.name.substring(1).toLowerCase();
+    final tipoUsoColor = item.tipoUso == TipoUso.DURADERO
+        ? AppColors.info
+        : AppColors.secondary;
+    // --- FIN CAMBIO 2 ---
+
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       child: ListTile(
@@ -403,20 +416,16 @@ class _InventarioCard extends StatelessWidget {
               ),
 
             const SizedBox(height: 4),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(
-                color: item.colorEstadoStock.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(4),
-              ),
-              child: Text(
-                item.estadoStock,
-                style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: item.colorEstadoStock),
-              ),
-            ),
+            
+            // --- CAMBIO 2: Fila para los chips ---
+            Row(
+              children: [
+                _buildChip(item.estadoStock, item.colorEstadoStock),
+                const SizedBox(width: 8),
+                _buildChip(tipoUsoStr, tipoUsoColor), // Chip de Tipo Uso
+              ],
+            )
+            // --- FIN CAMBIO 2 ---
           ],
         ),
         trailing: Column(
@@ -441,8 +450,6 @@ class _InventarioCard extends StatelessWidget {
   }
 }
 
-
-// ... (Widget _EmptyInventory sin cambios) ...
 class _EmptyInventory extends StatelessWidget {
   const _EmptyInventory();
 
@@ -467,7 +474,6 @@ class _EmptyInventory extends StatelessWidget {
 }
 
 
-// ... (Widget _TrabajadoresTab sin cambios) ...
 class _TrabajadoresTab extends StatelessWidget {
   final int areaId;
   final AreasProvider provider;
@@ -596,7 +602,6 @@ class _TrabajadoresTab extends StatelessWidget {
   }
 }
 
-// ... (Widget _ErrorView sin cambios) ...
 class _ErrorView extends StatelessWidget {
   final String message;
   final VoidCallback onRetry;
@@ -631,8 +636,6 @@ class _ErrorView extends StatelessWidget {
   }
 }
 
-
-// ... (Widget _CrearInventarioDialog sin cambios) ...
 class _CrearInventarioDialog extends StatefulWidget {
   final int areaId;
   const _CrearInventarioDialog({required this.areaId});
@@ -907,8 +910,6 @@ class _CrearInventarioDialogState extends State<_CrearInventarioDialog> {
   }
 }
 
-
-// --- CAMBIO DE DISEÑO 1: Diálogo "Transferir Stock" ---
 class _TransferirStockDialog extends StatefulWidget {
   final int areaId;
 
@@ -952,8 +953,10 @@ class _TransferirStockDialogState extends State<_TransferirStockDialog> {
 
     final areasProvider = context.read<AreasProvider>();
     final authProvider = context.read<AuthProvider>();
-
+    
+    // El ID del inventario central es el ID del EPP en este DTO
     final inventarioCentralEppId = _itemSeleccionado!.eppId;
+
 
     final success = await areasProvider.transferirStock(
       inventarioCentralId: inventarioCentralEppId,
@@ -1041,8 +1044,7 @@ class _TransferirStockDialogState extends State<_TransferirStockDialog> {
                       );
                     }
                     if (provider.inventario.isEmpty) {
-                      return const Text(
-                          'No hay items con stock en el inventario central.');
+                      return const Text('No hay items con stock en el inventario central.');
                     }
 
                     return DropdownButtonFormField<InventarioCentralModel>(
@@ -1055,7 +1057,7 @@ class _TransferirStockDialogState extends State<_TransferirStockDialog> {
                       items: provider.inventario.map((inv) {
                         return DropdownMenuItem(
                           value: inv,
-                          // --- CAMBIO DE DISEÑO 1: Mostrar stock al final ---
+                          // --- CAMBIO 1: Quitar estado, añadir stock al final ---
                           child: Row(
                             children: [
                               Container(
@@ -1069,14 +1071,14 @@ class _TransferirStockDialogState extends State<_TransferirStockDialog> {
                               const SizedBox(width: 12),
                               Expanded(
                                 child: Text(
-                                  inv.eppNombre ?? 'EPP sin nombre', // Se quita el estado
+                                  inv.eppNombre ?? 'EPP sin nombre', // Se quita el (Nuevo)
                                   overflow: TextOverflow.ellipsis,
                                   maxLines: 1,
                                 ),
                               ),
                               const SizedBox(width: 8),
-                              Text(
-                                'Disp: ${inv.cantidadActual}', // Se añade la cantidad
+                              Text( // Se añade la cantidad
+                                'Disp: ${inv.cantidadActual}',
                                 style: TextStyle(
                                   fontSize: 14,
                                   color: Colors.grey[600],
@@ -1084,7 +1086,7 @@ class _TransferirStockDialogState extends State<_TransferirStockDialog> {
                               )
                             ],
                           ),
-                          // --- FIN CAMBIO DE DISEÑO 1 ---
+                          // --- FIN CAMBIO 1 ---
                         );
                       }).toList(),
                       onChanged: (value) {
