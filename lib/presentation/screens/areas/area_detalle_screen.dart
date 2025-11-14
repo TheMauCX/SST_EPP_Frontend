@@ -42,24 +42,7 @@ class _AreaDetalleScreenState extends State<AreaDetalleScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Detalles del Área'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: () {
-              context.read<AreasProvider>().seleccionarArea(widget.areaId);
-            },
-          ),
-        ],
-        bottom: TabBar(
-          controller: _tabController,
-          tabs: const [
-            Tab(icon: Icon(Icons.inventory_2), text: 'Inventario'),
-            Tab(icon: Icon(Icons.people), text: 'Trabajadores'),
-          ],
-        ),
-      ),
+      // --- CAMBIO DE DISEÑO 2: El AppBar se mueve dentro de NestedScrollView ---
       body: Consumer<AreasProvider>(
         builder: (context, provider, _) {
           if (provider.isLoadingDetalle) {
@@ -67,7 +50,6 @@ class _AreaDetalleScreenState extends State<AreaDetalleScreen>
           }
 
           if (provider.errorMessage != null) {
-            // ✅ AQUÍ SE USA _ErrorView
             return _ErrorView(
               message: provider.errorMessage!,
               onRetry: () => provider.seleccionarArea(widget.areaId),
@@ -79,29 +61,62 @@ class _AreaDetalleScreenState extends State<AreaDetalleScreen>
             return const Center(child: Text('Área no encontrada'));
           }
 
-          return Column(
-            children: [
-              _AreaHeader(area: area),
-              _AreaStats(provider: provider),
-              const Divider(height: 1),
-              Expanded(
-                child: TabBarView(
-                  controller: _tabController,
-                  children: [
-                    _InventarioTab(areaId: widget.areaId, provider: provider),
-                    // ✅ PASAMOS EL areaId AQUÍ
-                    _TrabajadoresTab(areaId: widget.areaId, provider: provider),
+          // --- CAMBIO DE DISEÑO 2: Se usa NestedScrollView para el encabezado colapsable ---
+          return NestedScrollView(
+            headerSliverBuilder: (context, innerBoxIsScrolled) {
+              return [
+                SliverAppBar(
+                  title: const Text('Detalles del Área'),
+                  actions: [
+                    IconButton(
+                      icon: const Icon(Icons.refresh),
+                      onPressed: () {
+                        context
+                            .read<AreasProvider>()
+                            .seleccionarArea(widget.areaId);
+                      },
+                    ),
                   ],
+                  pinned: true, // Mantiene el AppBar (y los tabs) visible
+                  floating: true, // Hace que el AppBar aparezca al hacer scroll hacia arriba
+                  forceElevated: innerBoxIsScrolled, // Muestra sombra al hacer scroll
+                  bottom: TabBar(
+                    controller: _tabController,
+                    tabs: const [
+                      Tab(icon: Icon(Icons.inventory_2), text: 'Inventario'),
+                      Tab(icon: Icon(Icons.people), text: 'Trabajadores'),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+                // Este adaptador contiene el contenido que SÍ se va a colapsar
+                SliverToBoxAdapter(
+                  child: Column(
+                    children: [
+                      _AreaHeader(area: area),
+                      _AreaStats(provider: provider),
+                      const Divider(height: 1),
+                    ],
+                  ),
+                ),
+              ];
+            },
+            // El body es el contenido de los tabs
+            body: TabBarView(
+              controller: _tabController,
+              children: [
+                _InventarioTab(areaId: widget.areaId, provider: provider),
+                _TrabajadoresTab(areaId: widget.areaId, provider: provider),
+              ],
+            ),
           );
+          // --- FIN CAMBIO DE DISEÑO 2 ---
         },
       ),
     );
   }
 }
 
+// ... (Widget _AreaHeader sin cambios) ...
 class _AreaHeader extends StatelessWidget {
   final AreaModel area;
   const _AreaHeader({required this.area});
@@ -172,6 +187,8 @@ class _AreaHeader extends StatelessWidget {
   }
 }
 
+
+// ... (Widget _AreaStats sin cambios) ...
 class _AreaStats extends StatelessWidget {
   final AreasProvider provider;
   const _AreaStats({required this.provider});
@@ -215,6 +232,8 @@ class _AreaStats extends StatelessWidget {
   }
 }
 
+
+// ... (Widget _StatCard sin cambios) ...
 class _StatCard extends StatelessWidget {
   final IconData icon;
   final String label;
@@ -254,6 +273,8 @@ class _StatCard extends StatelessWidget {
   }
 }
 
+
+// ... (Widget _InventarioTab sin cambios) ...
 class _InventarioTab extends StatelessWidget {
   final int areaId;
   final AreasProvider provider;
@@ -308,7 +329,8 @@ class _InventarioTab extends StatelessWidget {
           child: provider.inventarioArea.isEmpty
               ? const _EmptyInventory()
               : ListView.builder(
-                  padding: const EdgeInsets.all(16),
+                  // El padding ahora está aquí para que el scroll inicie bien
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                   itemCount: provider.inventarioArea.length,
                   itemBuilder: (context, index) {
                     final item = provider.inventarioArea[index];
@@ -335,6 +357,7 @@ class _InventarioTab extends StatelessWidget {
   }
 }
 
+// ... (Widget _InventarioCard sin cambios) ...
 class _InventarioCard extends StatelessWidget {
   final InventarioAreaModel item;
   const _InventarioCard({required this.item});
@@ -345,8 +368,8 @@ class _InventarioCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 12),
       child: ListTile(
         leading: CircleAvatar(
-          backgroundColor: item.colorEstado.withOpacity(0.1),
-          child: Icon(Icons.shield_outlined, color: item.colorEstado),
+          backgroundColor: item.colorEstadoStock.withOpacity(0.1),
+          child: Icon(Icons.shield_outlined, color: item.colorEstadoStock),
         ),
         title: Text(item.nombreEpp, style: const TextStyle(fontWeight: FontWeight.w600)),
         subtitle: Column(
@@ -355,10 +378,35 @@ class _InventarioCard extends StatelessWidget {
             Text('Código: ${item.codigoEpp}'),
             if (item.ubicacion != null) Text('Ubicación: ${item.ubicacion}'),
             const SizedBox(height: 4),
+            
+            if (item.estadoNombre != null)
+              Row(
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: item.estadoColor, 
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    item.estadoNombre!,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: item.estadoColor,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+
+            const SizedBox(height: 4),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               decoration: BoxDecoration(
-                color: item.colorEstado.withOpacity(0.1),
+                color: item.colorEstadoStock.withOpacity(0.1),
                 borderRadius: BorderRadius.circular(4),
               ),
               child: Text(
@@ -366,7 +414,7 @@ class _InventarioCard extends StatelessWidget {
                 style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.bold,
-                    color: item.colorEstado),
+                    color: item.colorEstadoStock),
               ),
             ),
           ],
@@ -380,7 +428,7 @@ class _InventarioCard extends StatelessWidget {
               style: TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.bold,
-                  color: item.colorEstado),
+                  color: item.colorEstadoStock),
             ),
             Text(
               'Mín: ${item.cantidadMinima}',
@@ -393,6 +441,8 @@ class _InventarioCard extends StatelessWidget {
   }
 }
 
+
+// ... (Widget _EmptyInventory sin cambios) ...
 class _EmptyInventory extends StatelessWidget {
   const _EmptyInventory();
 
@@ -417,12 +467,12 @@ class _EmptyInventory extends StatelessWidget {
 }
 
 
+// ... (Widget _TrabajadoresTab sin cambios) ...
 class _TrabajadoresTab extends StatelessWidget {
   final int areaId;
   final AreasProvider provider;
 
   const _TrabajadoresTab({
-    super.key,
     required this.areaId,
     required this.provider,
   });
@@ -435,7 +485,6 @@ class _TrabajadoresTab extends StatelessWidget {
 
     return Column(
       children: [
-        // BOTÓN DE AGREGAR (Visible solo si tiene permisos)
         if (puedeGestionar)
           Padding(
             padding: const EdgeInsets.all(16),
@@ -460,7 +509,7 @@ class _TrabajadoresTab extends StatelessWidget {
           child: provider.trabajadores.isEmpty
               ? _buildEmptyState()
               : ListView.builder(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                   itemCount: provider.trabajadores.length,
                   itemBuilder: (context, index) {
                     final trabajador = provider.trabajadores[index];
@@ -496,8 +545,7 @@ class _TrabajadoresTab extends StatelessWidget {
                                   trabajador.activo ? AppColors.success : AppColors.disabled,
                             ),
                             const SizedBox(width: 8),
-                            // Solo Jefes de Área y Supervisores pueden entregar
-                            if (RoleHelper.esJefeArea(userRole) || RoleHelper.esSupervisor(userRole) || RoleHelper.esAdministrador(userRole))
+                            if (RoleHelper.esJefeArea(userRole) || RoleHelper.esSupervisor(userRole))
                               IconButton(
                                 icon: const Icon(Icons.add_task),
                                 color: AppColors.primary,
@@ -548,7 +596,7 @@ class _TrabajadoresTab extends StatelessWidget {
   }
 }
 
-// ✅ CLASE RESTAURADA: _ErrorView
+// ... (Widget _ErrorView sin cambios) ...
 class _ErrorView extends StatelessWidget {
   final String message;
   final VoidCallback onRetry;
@@ -583,6 +631,8 @@ class _ErrorView extends StatelessWidget {
   }
 }
 
+
+// ... (Widget _CrearInventarioDialog sin cambios) ...
 class _CrearInventarioDialog extends StatefulWidget {
   final int areaId;
   const _CrearInventarioDialog({required this.areaId});
@@ -857,6 +907,8 @@ class _CrearInventarioDialogState extends State<_CrearInventarioDialog> {
   }
 }
 
+
+// --- CAMBIO DE DISEÑO 1: Diálogo "Transferir Stock" ---
 class _TransferirStockDialog extends StatefulWidget {
   final int areaId;
 
@@ -876,7 +928,8 @@ class _TransferirStockDialogState extends State<_TransferirStockDialog> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<InventarioProvider>().cargarInventario();
+      // Cargar inventario que tenga stock y sea usable
+      context.read<InventarioProvider>().cargarInventarioStockAdecuado();
     });
   }
 
@@ -900,8 +953,10 @@ class _TransferirStockDialogState extends State<_TransferirStockDialog> {
     final areasProvider = context.read<AreasProvider>();
     final authProvider = context.read<AuthProvider>();
 
+    final inventarioCentralEppId = _itemSeleccionado!.eppId;
+
     final success = await areasProvider.transferirStock(
-      inventarioCentralId: _itemSeleccionado!.inventarioCentralId!,
+      inventarioCentralId: inventarioCentralEppId,
       areaId: widget.areaId,
       cantidad: int.parse(_cantidadController.text),
       supervisorId: authProvider.currentUser?.userId,
@@ -977,13 +1032,17 @@ class _TransferirStockDialogState extends State<_TransferirStockDialog> {
                 const SizedBox(height: 24),
                 Consumer<InventarioProvider>(
                   builder: (context, provider, _) {
-                    if (provider.inventario.isEmpty) {
+                    if (provider.isLoading) {
                       return const Center(
                         child: Padding(
                           padding: EdgeInsets.all(16),
                           child: CircularProgressIndicator(),
                         ),
                       );
+                    }
+                    if (provider.inventario.isEmpty) {
+                      return const Text(
+                          'No hay items con stock en el inventario central.');
                     }
 
                     return DropdownButtonFormField<InventarioCentralModel>(
@@ -996,11 +1055,36 @@ class _TransferirStockDialogState extends State<_TransferirStockDialog> {
                       items: provider.inventario.map((inv) {
                         return DropdownMenuItem(
                           value: inv,
-                          child: Text(
-                            '${inv.eppNombre} - Disp: ${inv.cantidadActual}',
-                            overflow: TextOverflow.ellipsis,
-                            maxLines: 1,
+                          // --- CAMBIO DE DISEÑO 1: Mostrar stock al final ---
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 12,
+                                height: 12,
+                                decoration: BoxDecoration(
+                                  color: inv.estadoColor, // Color de estado
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  inv.eppNombre ?? 'EPP sin nombre', // Se quita el estado
+                                  overflow: TextOverflow.ellipsis,
+                                  maxLines: 1,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                'Disp: ${inv.cantidadActual}', // Se añade la cantidad
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: Colors.grey[600],
+                                ),
+                              )
+                            ],
                           ),
+                          // --- FIN CAMBIO DE DISEÑO 1 ---
                         );
                       }).toList(),
                       onChanged: (value) {

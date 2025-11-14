@@ -32,7 +32,7 @@ class AreaModel {
       descripcion: json['descripcion'],
       ubicacion: json['ubicacion'],
       responsableId: json['responsableId'],
-      nombreResponsable: json['responsableNombre'], // Corregido
+      nombreResponsable: json['responsableNombre'],
       activo: json['activo'] ?? true,
       fechaCreacion: DateTime.parse(json['fechaCreacion']),
     );
@@ -86,13 +86,12 @@ class TrabajadorAreaModel {
       puesto: json['cargo'], // Corregido de 'puesto' a 'cargo'
       codigoQr: json['codigoQrPhotocheck'],
       areaId: json['areaId'],
-      // El backend envía 'estado' como "ACTIVO", "INACTIVO", etc.
       activo: (json['estado'] ?? 'INACTIVO') == 'ACTIVO',
     );
   }
 }
 
-// Modelo para inventario del área
+// Modelo para inventario del área (CON CAMPOS DE ESTADO)
 class InventarioAreaModel {
   final int inventarioAreaId;
   final int eppId;
@@ -106,9 +105,9 @@ class InventarioAreaModel {
   final bool necesitaReposicion;
   final int? porcentajeStock;
   final TipoUso tipoUso;
-  final bool estadoPermiteUso; // <-- CAMBIO: Se parsea
-  final String? estadoNombre; // <-- CAMBIO: Se parsea
-  final String? estadoColorHex; // <-- CAMBIO: Se parsea
+  final bool estadoPermiteUso;
+  final String? estadoNombre;
+  final String? estadoColorHex;
 
   InventarioAreaModel({
     required this.inventarioAreaId,
@@ -128,20 +127,25 @@ class InventarioAreaModel {
     this.estadoColorHex,
   });
 
+  // Helper para el color del ESTADO (Nuevo, Usado)
+  Color get estadoColor {
+    if (estadoColorHex == null) return Colors.grey;
+    try {
+      return Color(int.parse(estadoColorHex!.replaceFirst('#', '0xFF')));
+    } catch (e) {
+      return Colors.grey;
+    }
+  }
+
+  // Helper para el estado del STOCK (Adecuado, Bajo)
   String get estadoStock {
     if (necesitaReposicion) return 'BAJO';
     if ((porcentajeStock ?? 100) < 50) return 'MEDIO';
     return 'ADECUADO';
   }
 
-  Color get colorEstado {
-    if (estadoColorHex != null) {
-      try {
-        return Color(int.parse(estadoColorHex!.replaceFirst('#', '0xFF')));
-      } catch (e) {
-        // Fallback si el color es malo
-      }
-    }
+  // Helper para el color del STOCK
+  Color get colorEstadoStock {
     if (necesitaReposicion) return Colors.red;
     if ((porcentajeStock ?? 100) < 50) return Colors.orange;
     return Colors.green;
@@ -163,7 +167,6 @@ class InventarioAreaModel {
       tipoUso: json['tipoUso'] == 'CONSUMIBLE'
           ? TipoUso.CONSUMIBLE
           : TipoUso.DURADERO,
-      // <-- CAMBIOS: Parseando los nuevos campos del DTO
       estadoPermiteUso: json['estadoPermiteUso'] ?? false,
       estadoNombre: json['estadoNombre'],
       estadoColorHex: json['estadoColorHex'],
