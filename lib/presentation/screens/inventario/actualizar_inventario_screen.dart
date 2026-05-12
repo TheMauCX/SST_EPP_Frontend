@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/constants/app_colors.dart';
-import '../../../data/models/inventario_central_model.dart';
 import '../../providers/inventario_provider.dart';
 import '../../widgets/custom_text_field.dart';
 import '../../widgets/custom_button.dart';
 import '../../../data/models/estado_epp_model.dart';
 import '../../providers/estado_epp_provider.dart';
-
+/*
 class ActualizarInventarioScreen extends StatefulWidget {
   final InventarioCentralModel inventario;
 
@@ -704,4 +703,4 @@ class _ActualizarInventarioScreenState
     return AppColors.success;
   }
 }
-
+*/

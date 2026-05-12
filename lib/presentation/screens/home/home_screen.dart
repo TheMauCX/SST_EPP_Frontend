@@ -2,6 +2,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:sst_epp_web/presentation/screens/catalogo/catalogo_screen.dart';
 import '../../providers/auth_provider.dart';
 import '../../../core/constants/app_colors.dart';
 
@@ -66,6 +67,17 @@ class HomeScreen extends StatelessWidget {
               title: const Text('Inicio'),
               onTap: () {
                 Navigator.pop(context);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.book),
+              title: const Text('Catálogo de EPPs'),
+              onTap: () {
+                Navigator.pop(context); // Cierra el Drawer
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => const CatalogoScreen()),
+                );
               },
             ),
             ListTile(

@@ -5,12 +5,11 @@ import '../../providers/auth_provider.dart';
 import '../../providers/inventario_provider.dart';
 import '../../providers/estado_epp_provider.dart';
 import '../../../data/models/area_model.dart';
-import '../../../data/models/inventario_central_model.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/role_helper.dart';
 import 'widgets/registrar_trabajador_dialog.dart';
 import '../../../data/models/catalogo_epp_model.dart';
-
+/*
 class AreaDetalleScreen extends StatefulWidget {
   final int areaId;
 
@@ -1168,3 +1167,4 @@ class _TransferirStockDialogState extends State<_TransferirStockDialog> {
     );
   }
 }
+*/
