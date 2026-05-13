@@ -5,7 +5,7 @@ import '../services/api_service.dart';
 class CatalogoRepository {
   final ApiService _apiService = ApiService();
 
-  // Usamos la constante de tu api_constants.dart
+  // Ruta base usando tu constante
   final String _basePath = ApiConstants.catalogoEpp;
 
   // Obtener todos los EPPs del catálogo
@@ -13,8 +13,16 @@ class CatalogoRepository {
     try {
       final response = await _apiService.get(_basePath);
 
-      final Map<String, dynamic> responseData = response.data;
-      final List<dynamic> content = responseData['content'] ?? [];
+      List<dynamic> content = [];
+
+      // Validamos inteligentemente el formato de respuesta del Backend
+      if (response.data is Map<String, dynamic> && response.data.containsKey('content')) {
+        // Formato paginado (Spring Page)
+        content = response.data['content'];
+      } else if (response.data is List) {
+        // Formato de lista directa
+        content = response.data;
+      }
 
       return content
           .map((json) => CatalogoEpp.fromJson(json as Map<String, dynamic>))
@@ -27,8 +35,7 @@ class CatalogoRepository {
   // Obtener un EPP específico por ID
   Future<CatalogoEpp> getCatalogoById(int id) async {
     try {
-      // Si tienes un ApiConstants.catalogoEppPorId, lo ideal sería usarlo.
-      // Por ahora concatenamos.
+      // Si tu backend usa ApiConstants.catalogoEppPorId, puedes reemplazar esta línea
       final response = await _apiService.get('$_basePath/$id');
       return CatalogoEpp.fromJson(response.data);
     } catch (e) {
