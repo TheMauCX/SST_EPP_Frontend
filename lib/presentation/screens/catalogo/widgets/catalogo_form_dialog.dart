@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:file_picker/file_picker.dart';
 import '../../../../data/models/catalogo_epp_model.dart';
 import '../../../providers/catalogo_provider.dart';
 import '../../../widgets/custom_text_field.dart';
@@ -28,7 +29,9 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
   
   String _tipoUso = 'DURADERO';
   bool _activo = true;
-  bool _isSaving = false; // Nueva variable para controlar el estado del botón
+  bool _isSaving = false; 
+
+  PlatformFile? _imagenSeleccionada;
 
   @override
   void initState() {
@@ -63,6 +66,23 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
     super.dispose();
   }
 
+  Future<void> _seleccionarImagen() async {
+    try {
+      FilePickerResult? result = await FilePicker.pickFiles(
+        type: FileType.image,
+        withData: true, 
+      );
+
+      if (result != null) {
+        setState(() {
+          _imagenSeleccionada = result.files.first;
+        });
+      }
+    } catch (e) {
+      _mostrarAlerta('Error al cargar imagen: $e', esError: true);
+    }
+  }
+
   void _mostrarAlerta(String mensaje, {bool esError = false}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -76,7 +96,7 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
 
   void _submit() async {
     if (_formKey.currentState!.validate()) {
-      setState(() => _isSaving = true); // Deshabilita el botón visualmente
+      setState(() => _isSaving = true);
 
       final eppData = CatalogoEpp(
         eppId: widget.eppToEdit?.eppId,
@@ -91,6 +111,7 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
         condicionesCambioPrematuro: _cambioCtrl.text.trim(),
         tipoUso: _tipoUso,
         activo: _activo,
+        fotoReferencia: widget.eppToEdit?.fotoReferencia,
       );
 
       final provider = Provider.of<CatalogoProvider>(context, listen: false);
@@ -98,16 +119,25 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
       String accion = widget.eppToEdit == null ? 'creado' : 'actualizado';
 
       if (widget.eppToEdit == null) {
-        success = await provider.crearEpp(eppData);
+        success = await provider.crearEpp(
+          eppData,
+          imageBytes: _imagenSeleccionada?.bytes,
+          imageName: _imagenSeleccionada?.name,
+        );
       } else {
-        success = await provider.actualizarEpp(eppData.eppId!, eppData);
+        success = await provider.actualizarEpp(
+          eppData.eppId!, 
+          eppData,
+          imageBytes: _imagenSeleccionada?.bytes,
+          imageName: _imagenSeleccionada?.name,
+        );
       }
 
       setState(() => _isSaving = false);
 
       if (success) {
         _mostrarAlerta('El EPP fue $accion exitosamente.');
-        if (mounted) Navigator.of(context).pop(); // Cierra el modal
+        if (mounted) Navigator.of(context).pop();
       } else {
         _mostrarAlerta(provider.errorMessage ?? 'Ocurrió un error', esError: true);
       }
@@ -119,7 +149,7 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
     final isEditing = widget.eppToEdit != null;
 
     return AlertDialog(
-      title: Text(isEditing ? 'Editar EPP' : 'Nuevo EPP'),
+      title: Text(isEditing ? 'Editar Ficha EPP' : 'Nuevo EPP'),
       content: SizedBox(
         width: double.maxFinite,
         child: Form(
@@ -127,6 +157,45 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
           child: ListView(
             shrinkWrap: true,
             children: [
+              // Selector de Imagen Visual con Borde Punteado
+              Center(
+                child: GestureDetector(
+                  onTap: _seleccionarImagen,
+                  child: CustomPaint(
+                    painter: _DashedBorderPainter(),
+                    child: Container(
+                      height: 120,
+                      width: 120,
+                      decoration: BoxDecoration(
+                        color: Colors.grey[50],
+                        borderRadius: BorderRadius.circular(12),
+                        // Eliminamos el Border.all erróneo de aquí
+                      ),
+                      child: _imagenSeleccionada != null
+                          ? ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: Image.memory(_imagenSeleccionada!.bytes!, fit: BoxFit.cover),
+                            )
+                          : (widget.eppToEdit?.fotoReferencia != null && widget.eppToEdit!.fotoReferencia!.isNotEmpty
+                              ? ClipRRect(
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: Image.network(widget.eppToEdit!.fotoReferencia!, fit: BoxFit.cover),
+                                )
+                              : const Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(Icons.add_a_photo, color: Colors.grey, size: 32),
+                                    SizedBox(height: 8),
+                                    Text('Añadir Foto', style: TextStyle(color: Colors.grey, fontSize: 12)),
+                                  ],
+                                )),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+
+              // Resto del formulario
               CustomTextField(controller: _nombreCtrl, label: 'Nombre del EPP', validator: (v) => v!.isEmpty ? 'Requerido' : null),
               const SizedBox(height: 10),
               DropdownButtonFormField<String>(
@@ -178,4 +247,42 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
       ],
     );
   }
+}
+
+// ------------------------------------------------------------------------
+// CLASE AUXILIAR PARA EL BORDE PUNTEADO
+// ------------------------------------------------------------------------
+class _DashedBorderPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = Colors.grey.shade400
+      ..strokeWidth = 1.5
+      ..style = PaintingStyle.stroke;
+
+    const dashWidth = 6.0;
+    const dashSpace = 4.0;
+    const radius = Radius.circular(12);
+    final rrect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(0, 0, size.width, size.height),
+      radius,
+    );
+    
+    final path = Path()..addRRect(rrect);
+    final dashPath = Path();
+    double distance = 0;
+
+    for (final pm in path.computeMetrics()) {
+      while (distance < pm.length) {
+        dashPath.addPath(pm.extractPath(distance, distance + dashWidth), Offset.zero);
+        distance += dashWidth + dashSpace;
+      }
+      distance = 0; 
+    }
+    
+    canvas.drawPath(dashPath, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

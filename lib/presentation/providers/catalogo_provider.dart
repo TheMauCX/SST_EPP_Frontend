@@ -4,9 +4,6 @@ import '../../data/repositories/catalogo_repository.dart';
 
 class CatalogoProvider extends ChangeNotifier {
   final CatalogoRepository _repository;
-  CatalogoProvider(this._repository) {
-    cargarCatalogo();
-  }
 
   List<CatalogoEpp> _catalogoEpps = [];
   bool _isLoading = false;
@@ -16,7 +13,10 @@ class CatalogoProvider extends ChangeNotifier {
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
 
-  // Leer todos los EPPs
+  CatalogoProvider(this._repository) {
+    cargarCatalogo();
+  }
+
   Future<void> cargarCatalogo() async {
     _isLoading = true;
     _errorMessage = null;
@@ -32,15 +32,19 @@ class CatalogoProvider extends ChangeNotifier {
     }
   }
 
-  // Crear un EPP
-  Future<bool> crearEpp(CatalogoEpp epp) async {
+  // Actualizado para recibir archivo
+  Future<bool> crearEpp(CatalogoEpp epp, {List<int>? imageBytes, String? imageName}) async {
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
-      final nuevoEpp = await _repository.createEppCatalogo(epp);
-      _catalogoEpps.add(nuevoEpp); // Actualizamos la lista local
+      final nuevoEpp = await _repository.createEppCatalogo(
+        epp, 
+        imageBytes: imageBytes, 
+        imageName: imageName
+      );
+      _catalogoEpps.add(nuevoEpp);
       _isLoading = false;
       notifyListeners();
       return true;
@@ -52,17 +56,22 @@ class CatalogoProvider extends ChangeNotifier {
     }
   }
 
-  // Actualizar un EPP
-  Future<bool> actualizarEpp(int id, CatalogoEpp epp) async {
+  // Actualizado para recibir archivo
+  Future<bool> actualizarEpp(int id, CatalogoEpp epp, {List<int>? imageBytes, String? imageName}) async {
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
-      final eppActualizado = await _repository.updateEppCatalogo(id, epp);
+      final eppActualizado = await _repository.updateEppCatalogo(
+        id, 
+        epp,
+        imageBytes: imageBytes,
+        imageName: imageName
+      );
       final index = _catalogoEpps.indexWhere((element) => element.eppId == id);
       if (index != -1) {
-        _catalogoEpps[index] = eppActualizado; // Actualizamos en la vista
+        _catalogoEpps[index] = eppActualizado;
       }
       _isLoading = false;
       notifyListeners();
@@ -75,7 +84,6 @@ class CatalogoProvider extends ChangeNotifier {
     }
   }
 
-  // Eliminar un EPP
   Future<bool> eliminarEpp(int id) async {
     _isLoading = true;
     _errorMessage = null;
