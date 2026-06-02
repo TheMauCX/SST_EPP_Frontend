@@ -2,7 +2,7 @@ import '../models/area_model.dart';
 import '../models/catalogo_epp_model.dart';
 import '../models/entrega_model.dart';
 import '../services/api_service.dart';
-
+/*
 class EntregaRepository {
   final ApiService _apiService;
 
@@ -75,3 +75,4 @@ class EntregaRepository {
     }
   }
 }
+*/

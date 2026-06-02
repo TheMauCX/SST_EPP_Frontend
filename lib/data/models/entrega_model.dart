@@ -1,5 +1,5 @@
 import 'catalogo_epp_model.dart';
-
+/*
 // Modelo para enviar un item en la solicitud de entrega
 class ItemEntregaRequestDTO {
   final int eppId;
@@ -125,3 +125,4 @@ class ItemEntregaSeleccionado {
     );
   }
 }
+*/

@@ -1,20 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../../core/constants/app_colors.dart';
-import '../../../core/utils/role_helper.dart';
-// Importa los modelos necesarios
-import '../../../data/models/catalogo_epp_model.dart';
 import '../../../data/models/inventario_central_model.dart';
-import '../../../data/models/ajuste_inventario_dto.dart'; // ✅ NUEVO
 import '../../providers/inventario_provider.dart';
 import '../../providers/auth_provider.dart';
-import 'actualizar_inventario_screen.dart';
-
-enum FiltroInventario {
-  todos,
-  stockBajo,
-  stockAdecuado,
-}
+import 'registrar_compra_screen.dart';
 
 class InventarioScreen extends StatefulWidget {
   const InventarioScreen({Key? key}) : super(key: key);
@@ -24,1109 +13,521 @@ class InventarioScreen extends StatefulWidget {
 }
 
 class _InventarioScreenState extends State<InventarioScreen> {
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+  bool _isSidebarOpen = true;
+
+  final TextEditingController _searchCtrl = TextEditingController();
   String _searchQuery = '';
-  FiltroInventario _filtroActual = FiltroInventario.todos;
+  String? _selectedProveedor = 'Todos';
+  String? _selectedEstado = 'Todos';
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _cargarInventario();
+      Provider.of<InventarioProvider>(context, listen: false).cargarInventario();
     });
   }
 
-  void _cargarInventario() {
-    final provider = context.read<InventarioProvider>();
-
-    switch (_filtroActual) {
-      case FiltroInventario.todos:
-        provider.cargarInventario();
-        break;
-      case FiltroInventario.stockBajo:
-        provider.cargarInventarioStockBajo();
-        break;
-      case FiltroInventario.stockAdecuado:
-        provider.cargarInventarioStockAdecuado();
-        break;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Inventario Central'),
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-        actions: [
-          PopupMenuButton<FiltroInventario>(
-            icon: const Icon(Icons.filter_list),
-            tooltip: 'Filtrar',
-            onSelected: (filtro) {
-              setState(() {
-                _filtroActual = filtro;
-              });
-              _cargarInventario();
-            },
-            itemBuilder: (context) => [
-              const PopupMenuItem(
-                value: FiltroInventario.todos,
-                child: Row(
-                  children: [
-                    Icon(Icons.list_alt, size: 20),
-                    SizedBox(width: 12),
-                    Text('Todos los EPPs'),
-                  ],
-                ),
-              ),
-              const PopupMenuItem(
-                value: FiltroInventario.stockBajo,
-                child: Row(
-                  children: [
-                    Icon(Icons.warning, color: AppColors.error, size: 20),
-                    SizedBox(width: 12),
-                    Text('Stock Bajo'),
-                  ],
-                ),
-              ),
-              const PopupMenuItem(
-                value: FiltroInventario.stockAdecuado,
-                child: Row(
-                  children: [
-                    Icon(Icons.check_circle, color: AppColors.success, size: 20),
-                    SizedBox(width: 12),
-                    Text('Stock Adecuado'),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            tooltip: 'Actualizar',
-            onPressed: _cargarInventario,
-          ),
-        ],
-      ),
-
-      // BOTONES CON CONTROL DE ROLES
-      floatingActionButton: Consumer<AuthProvider>(
-        builder: (context, authProvider, _) {
-          final userRole = RoleHelper.obtenerRolPrimario(authProvider.user?.roles);
-
-          final puedeCrearCatalogo = RoleHelper.puedeCrearEliminarCatalogo(userRole);
-          final puedeAgregarInventario = RoleHelper.puedeAgregarInventario(userRole);
-
-          // Si no tiene permisos, no mostrar botones
-          if (!puedeCrearCatalogo && !puedeAgregarInventario) {
-            return const SizedBox.shrink();
-          }
-
-          return Column(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              // Botón "Nuevo EPP" - Solo ADMINISTRADOR
-              if (puedeCrearCatalogo)
-                FloatingActionButton.extended(
-                  heroTag: 'btn_catalogo',
-                  onPressed: () {
-                    Navigator.pushNamed(context, '/registrar-epp').then((_) {
-                      _cargarInventario();
-                    });
-                  },
-                  icon: const Icon(Icons.library_add),
-                  label: const Text('Nuevo EPP'),
-                  backgroundColor: AppColors.info,
-                ),
-
-              if (puedeCrearCatalogo && puedeAgregarInventario)
-                const SizedBox(height: 16),
-
-              // Botón "Agregar a Inventario" - ADMIN, SUPERVISOR, JEFE_AREA
-              if (puedeAgregarInventario)
-                FloatingActionButton.extended(
-                  heroTag: 'btn_inventario',
-                  onPressed: () {
-                    Navigator.pushNamed(context, '/registrar-inventario').then((_) {
-                      _cargarInventario();
-                    });
-                  },
-                  icon: const Icon(Icons.add_box),
-                  label: const Text('Agregar a Inventario'),
-                  backgroundColor: AppColors.primary,
-                ),
-            ],
-          );
-        },
-      ),
-
-      body: Column(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(16),
-            color: Colors.white,
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        onChanged: (value) {
-                          setState(() {
-                            _searchQuery = value.toLowerCase();
-                          });
-                        },
-                        decoration: InputDecoration(
-                          hintText: 'Buscar por nombre o código...',
-                          prefixIcon: const Icon(Icons.search),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 12,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.primary.withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: AppColors.primary.withOpacity(0.3),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            _getFiltroIcon(),
-                            size: 20,
-                            color: AppColors.primary,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            _getFiltroText(),
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.primary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                _buildQuickStats(),
-              ],
-            ),
-          ),
-          Expanded(
-            child: Consumer<InventarioProvider>(
-              builder: (context, provider, _) {
-                if (provider.isLoading) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-
-                if (provider.errorMessage != null) {
-                  return Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(
-                          Icons.error_outline,
-                          size: 64,
-                          color: AppColors.error,
-                        ),
-                        const SizedBox(height: 16),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 32),
-                          child: Text(
-                            provider.errorMessage!,
-                            style: const TextStyle(color: AppColors.error),
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        ElevatedButton(
-                          onPressed: _cargarInventario,
-                          child: const Text('Reintentar'),
-                        ),
-                      ],
-                    ),
-                  );
-                }
-
-                if (provider.inventario.isEmpty) {
-                  return Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.inventory_2_outlined,
-                          size: 64,
-                          color: Colors.grey[400],
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          'No hay EPPs en el inventario',
-                          style: TextStyle(
-                            fontSize: 18,
-                            color: Colors.grey[600],
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 32),
-                          child: Text(
-                            'Usa los botones de abajo para agregar EPPs al inventario',
-                            style: TextStyle(color: Colors.grey[500]),
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                }
-
-                final inventarioFiltrado = _searchQuery.isEmpty
-                    ? provider.inventario
-                    : provider.inventario.where((item) {
-                        final nombre = item.eppNombre?.toLowerCase() ?? '';
-                        final codigo = item.eppCodigoIdentificacion?.toLowerCase() ?? '';
-                        return nombre.contains(_searchQuery) ||
-                               codigo.contains(_searchQuery);
-                      }).toList();
-
-                if (inventarioFiltrado.isEmpty) {
-                  return const Center(
-                    child: Text('No se encontraron resultados'),
-                  );
-                }
-
-                return ListView.builder(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: inventarioFiltrado.length,
-                  itemBuilder: (context, index) {
-                    final item = inventarioFiltrado[index];
-                    // --- Lógica para Tipo Uso ---
-                    final String tipoUsoStr = item.tipoUso.name[0] +
-                        item.tipoUso.name.substring(1).toLowerCase();
-                    final tipoUsoColor = item.tipoUso == TipoUso.DURADERO
-                        ? AppColors.info
-                        : AppColors.secondary;
-                    // --- FIN Lógica ---
-
-                    return Card(
-                      margin: const EdgeInsets.only(bottom: 12),
-                      elevation: 2,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(12),
-                        onTap: () {
-                          // ✅ CORRECCIÓN: 'item' se pasa aquí
-                          _showDetailDialog(context, item);
-                        },
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 60,
-                                height: 60,
-                                decoration: BoxDecoration(
-                                  color: _getStockColor(item).withOpacity(0.1),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Icon(
-                                  Icons.inventory_2,
-                                  size: 32,
-                                  color: _getStockColor(item),
-                                ),
-                              ),
-                              const SizedBox(width: 16),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      item.eppNombre ?? 'Sin nombre',
-                                      style: const TextStyle(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      'Código: ${item.eppCodigoIdentificacion ?? 'N/A'}',
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        color: Colors.grey[600],
-                                      ),
-                                    ),
-
-                                    if (item.estadoNombre != null) ...[
-                                      const SizedBox(height: 4),
-                                      Row(
-                                        children: [
-                                          Container(
-                                            width: 8,
-                                            height: 8,
-                                            decoration: BoxDecoration(
-                                              color: item.estadoColor,
-                                              shape: BoxShape.circle,
-                                            ),
-                                          ),
-                                          const SizedBox(width: 6),
-                                          Text(
-                                            item.estadoNombre!,
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              color: item.estadoColor,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ],
-
-                                    const SizedBox(height: 8),
-                                    Row(
-                                      children: [
-                                        Flexible(
-                                          child: _buildInfoChip(
-                                            'Stock: ${item.cantidadActual}',
-                                            _getStockColor(item),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Flexible(
-                                          child: _buildInfoChip(
-                                            'Mín: ${item.cantidadMinima}',
-                                            Colors.grey,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Flexible(
-                                          child: _buildInfoChip(
-                                            tipoUsoStr, // 'Durable' o 'Consumible'
-                                            tipoUsoColor,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ),
-
-                              // Botones de acción...
-                              Consumer<AuthProvider>(
-                                builder: (context, authProvider, _) {
-                                  final userRole = RoleHelper.obtenerRolPrimario(
-                                    authProvider.user?.roles
-                                  );
-
-                                  final puedeActualizar = RoleHelper.puedeActualizarInventario(userRole);
-                                  final puedeEliminar = RoleHelper.puedeCrearEliminarCatalogo(userRole);
-                                  
-                                  // ✅ NUEVO: Permiso para ajustar
-                                  final puedeAjustar = RoleHelper.puedeActualizarInventario(userRole);
-
-
-                                  return Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      // ✅ NUEVO: Botón de Ajustar Stock
-                                      if (puedeAjustar)
-                                        IconButton(
-                                          icon: const Icon(Icons.sync_alt),
-                                          color: AppColors.warning,
-                                          tooltip: 'Ajustar Stock',
-                                          onPressed: () {
-                                            _showAjustarStockDialog(context, item, authProvider.currentUser?.userId);
-                                          },
-                                        ),
-                                      if (puedeActualizar)
-                                        IconButton(
-                                          icon: const Icon(Icons.edit),
-                                          color: AppColors.primary,
-                                          tooltip: 'Editar inventario',
-                                          onPressed: () async {
-                                            final result = await Navigator.push(
-                                              context,
-                                              MaterialPageRoute(
-                                                builder: (context) => ActualizarInventarioScreen(
-                                                  inventario: item,
-                                                ),
-                                              ),
-                                            );
-
-                                            if (result == true) {
-                                              _cargarInventario();
-                                            }
-                                          },
-                                        ),
-                                      if (puedeEliminar)
-                                        IconButton(
-                                          icon: const Icon(Icons.delete),
-                                          color: AppColors.error,
-                                          tooltip: 'Eliminar inventario',
-                                          // ✅ CORRECCIÓN: 'item' se pasa aquí
-                                          onPressed: () => _confirmarEliminacion(context, item),
-                                        ),
-                                    ],
-                                  );
-                                },
-                              ),
-
-                              const SizedBox(width: 8),
-
-                              Column(
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 6,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: _getStockColor(item).withOpacity(0.1),
-                                      borderRadius: BorderRadius.circular(20),
-                                    ),
-                                    child: Text(
-                                      item.estadoStock,
-                                      style: TextStyle(
-                                        color: _getStockColor(item),
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Icon(
-                                    Icons.chevron_right,
-                                    color: Colors.grey[400],
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                );
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  IconData _getFiltroIcon() {
-    switch (_filtroActual) {
-      case FiltroInventario.todos:
-        return Icons.list_alt;
-      case FiltroInventario.stockBajo:
-        return Icons.warning;
-      case FiltroInventario.stockAdecuado:
-        return Icons.check_circle;
-    }
-  }
-
-  String _getFiltroText() {
-    switch (_filtroActual) {
-      case FiltroInventario.todos:
-        return 'Todos';
-      case FiltroInventario.stockBajo:
-        return 'Stock Bajo';
-      case FiltroInventario.stockAdecuado:
-        return 'Stock Adecuado';
-    }
-  }
-
-  Widget _buildQuickStats() {
-    return Consumer<InventarioProvider>(
-      builder: (context, provider, _) {
-        final total = provider.inventario.length;
-        final stockBajo = provider.inventario
-            .where((i) => i.bajoBajoStock)
-            .length;
-        final stockAdecuado = provider.inventario
-            .where((i) => i.stockAdecuado)
-            .length;
-
-        return Row(
-          children: [
-            Expanded(
-              child: _buildStatCard(
-                'Total EPPs',
-                total.toString(),
-                Icons.inventory_2,
-                Colors.blue,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _buildStatCard(
-                'Stock Bajo',
-                stockBajo.toString(),
-                Icons.warning,
-                Colors.orange,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _buildStatCard(
-                'Adecuado',
-                stockAdecuado.toString(),
-                Icons.check_circle,
-                Colors.green,
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _buildStatCard(String label, String value, IconData icon, Color color) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        children: [
-          Icon(icon, color: color, size: 24),
-          const SizedBox(height: 8),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-              color: color,
-            ),
-          ),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              color: Colors.grey[700],
-            ),
-            textAlign: TextAlign.center,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildInfoChip(String label, Color color) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 12,
-          color: color,
-          fontWeight: FontWeight.w500,
-        ),
-        overflow: TextOverflow.ellipsis,
-        maxLines: 1,
-      ),
-    );
-  }
-
-  Color _getStockColor(item) {
-    if (item.bajoBajoStock) return AppColors.error;
-    if (item.medioBajoStock) return AppColors.warning;
-    return AppColors.success;
-  }
-
-  // DIÁLOGO DE CONFIRMACIÓN DE ELIMINACIÓN
-  // ✅ CORRECCIÓN: Se añadió el tipo 'InventarioCentralModel' al parámetro 'item'
-  void _confirmarEliminacion(BuildContext context, InventarioCentralModel item) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Row(
-          children: [
-            Icon(Icons.warning, color: AppColors.error, size: 28),
-            SizedBox(width: 12),
-            Text('Confirmar Eliminación'),
-          ],
-        ),
-        content: Text(
-          '¿Está seguro de eliminar "${item.eppNombre}" del inventario?\n\n'
-          'Cantidad actual: ${item.cantidadActual} unidades\n'
-          'Esta acción no se puede deshacer.',
-          style: const TextStyle(fontSize: 15),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancelar'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              Navigator.pop(context);
-
-              final provider = context.read<InventarioProvider>();
-              final success = await provider.eliminarInventario(
-                item.inventarioCentralId!,
-              );
-
-              if (mounted) {
-                if (success) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Row(
-                        children: [
-                          Icon(Icons.check_circle, color: Colors.white),
-                          SizedBox(width: 12),
-                          Text('Inventario eliminado exitosamente'),
-                        ],
-                      ),
-                      backgroundColor: AppColors.success,
-                    ),
-                  );
-                  _cargarInventario();
-                } else {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Row(
-                        children: [
-                          const Icon(Icons.error, color: Colors.white),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              provider.errorMessage ?? 'Error al eliminar inventario',
-                            ),
-                          ),
-                        ],
-                      ),
-                      backgroundColor: AppColors.error,
-                    ),
-                  );
-                }
-              }
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.error,
-              foregroundColor: Colors.white,
-            ),
-            child: const Text('Eliminar'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ✅ CORRECCIÓN: Se añadió el tipo 'InventarioCentralModel' al parámetro 'item'
-  void _showDetailDialog(BuildContext context, InventarioCentralModel item) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Row(
-          children: [
-            if (item.estadoId != null)
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: item.estadoColor.withOpacity(0.2),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(
-                  Icons.circle,
-                  color: item.estadoColor,
-                  size: 20,
-                ),
-              ),
-            if (item.estadoId != null) const SizedBox(width: 12),
-            Expanded(
-              child: Text(item.eppNombre ?? 'EPP'),
-            ),
-          ],
-        ),
-        content: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _buildDetailRow('Código', item.eppCodigoIdentificacion ?? 'N/A'),
-              // ✅ CORRECCIÓN: 'item.tipoUso.name' ahora funcionará
-              _buildDetailRow(
-                'Tipo de Uso',
-                item.tipoUso.name[0] +
-                    item.tipoUso.name.substring(1).toLowerCase(),
-              ),
-
-              if (item.estadoNombre != null) ...[
-                const Divider(),
-                _buildDetailRow('Estado', item.estadoNombre!),
-                if (item.estadoDescripcion != null)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 140, top: 4),
-                    child: Text(
-                      item.estadoDescripcion!,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Colors.grey[600],
-                        fontStyle: FontStyle.italic,
-                      ),
-                    ),
-                  ),
-              ],
-
-              const Divider(),
-              _buildDetailRow('Cantidad Actual', '${item.cantidadActual}'),
-              _buildDetailRow('Stock Mínimo', '${item.cantidadMinima}'),
-              if (item.cantidadMaxima != null)
-                _buildDetailRow('Stock Máximo', '${item.cantidadMaxima}'),
-              if (item.ubicacionBodega != null)
-                _buildDetailRow('Ubicación', item.ubicacionBodega!),
-              if (item.lote != null)
-                _buildDetailRow('Lote', item.lote!),
-              if (item.proveedor != null)
-                _buildDetailRow('Proveedor', item.proveedor!),
-              if (item.costoUnitario != null)
-                _buildDetailRow('Costo Unitario', 'S/ ${item.costoUnitario!.toStringAsFixed(2)}'),
-              if (item.fechaAdquisicion != null)
-                _buildDetailRow(
-                  'Fecha Adquisición',
-                  '${item.fechaAdquisicion!.day}/${item.fechaAdquisicion!.month}/${item.fechaAdquisicion!.year}',
-                ),
-              if (item.fechaVencimiento != null)
-                _buildDetailRow(
-                  'Fecha Vencimiento',
-                  '${item.fechaVencimiento!.day}/${item.fechaVencimiento!.month}/${item.fechaVencimiento!.year}',
-                ),
-              if (item.diasParaVencer != null)
-                _buildDetailRow('Días para Vencer', '${item.diasParaVencer} días'),
-              if (item.observaciones != null && item.observaciones!.isNotEmpty)
-                _buildDetailRow('Observaciones', item.observaciones!),
-              const Divider(),
-              const SizedBox(height: 8),
-
-              Consumer<AuthProvider>(
-                builder: (context, authProvider, _) {
-                  final userRole = RoleHelper.obtenerRolPrimario(
-                    authProvider.user?.roles
-                  );
-                  final puedeActualizar = RoleHelper.puedeActualizarInventario(userRole);
-
-                  if (!puedeActualizar) {
-                    return const SizedBox.shrink();
-                  }
-
-                  return Center(
-                    child: ElevatedButton.icon(
-                      onPressed: () async {
-                        Navigator.pop(context);
-                        final result = await Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => ActualizarInventarioScreen(
-                              inventario: item,
-                            ),
-                          ),
-                        );
-
-                        if (result == true) {
-                          _cargarInventario();
-                        }
-                      },
-                      icon: const Icon(Icons.edit),
-                      label: const Text('Editar Inventario'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: Colors.white,
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cerrar'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDetailRow(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 140,
-            child: Text(
-              '$label:',
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-          ),
-          Expanded(
-            child: Text(value),
-          ),
-        ],
-      ),
-    );
-  }
-  
-  // ✅ NUEVO: Diálogo para Ajustar Stock
-  void _showAjustarStockDialog(BuildContext context, InventarioCentralModel item, int? usuarioId) {
-    if (usuarioId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Error: Usuario no identificado. No se puede ajustar stock.'),
-          backgroundColor: AppColors.error,
-        ),
-      );
-      return;
-    }
-
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) {
-        return _AjustarStockDialog(
-          item: item,
-          usuarioId: usuarioId,
-          onAjusteExitoso: () {
-            _cargarInventario();
-          },
-        );
-      },
-    );
-  }
-}
-
-// ✅ NUEVO: Widget de Diálogo para Ajustar Stock
-class _AjustarStockDialog extends StatefulWidget {
-  final InventarioCentralModel item;
-  final int usuarioId;
-  final VoidCallback onAjusteExitoso;
-
-  const _AjustarStockDialog({
-    required this.item,
-    required this.usuarioId,
-    required this.onAjusteExitoso,
-  });
-
-  @override
-  State<_AjustarStockDialog> createState() => _AjustarStockDialogState();
-}
-
-class _AjustarStockDialogState extends State<_AjustarStockDialog> {
-  final _formKey = GlobalKey<FormState>();
-  final _cantidadController = TextEditingController();
-  final _motivoController = TextEditingController();
-  String _tipoAjuste = 'INGRESO'; // "INGRESO" o "SALIDA"
-
   @override
   void dispose() {
-    _cantidadController.dispose();
-    _motivoController.dispose();
+    _searchCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _handleSubmit() async {
-    if (!_formKey.currentState!.validate()) return;
-
-    final provider = context.read<InventarioProvider>();
-    final cantidad = int.tryParse(_cantidadController.text);
-
-    if (cantidad == null) return;
-
-    final dto = AjusteInventarioDTO(
-      cantidadAjuste: cantidad,
-      motivo: _motivoController.text.trim(),
-      tipoAjuste: _tipoAjuste,
-      usuarioResponsableId: widget.usuarioId,
-    );
-
-    final success = await provider.ajustarStock(
-      widget.item.inventarioCentralId!,
-      dto,
-    );
-
-    if (!mounted) return;
-
-    if (success) {
-      Navigator.pop(context);
-      widget.onAjusteExitoso(); // Llama al callback para recargar
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Stock ajustado correctamente'),
-          backgroundColor: AppColors.success,
-        ),
-      );
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(provider.errorMessage ?? 'Error al ajustar stock'),
-          backgroundColor: AppColors.error,
-        ),
-      );
+  List<String> _getProveedores(List<InventarioCentral> inv) {
+    final Set<String> provs = {'Todos'};
+    for (var item in inv) {
+      if (item.proveedor != null && item.proveedor!.isNotEmpty) {
+        provs.add(item.proveedor!);
+      }
     }
+    final list = provs.toList();
+    list.sort();
+    return list;
+  }
+
+  List<String> _getEstados(List<InventarioCentral> inv) {
+    final Set<String> estados = {'Todos'};
+    for (var item in inv) {
+      estados.add(item.estadoNombre);
+    }
+    final list = estados.toList();
+    list.sort();
+    return list;
+  }
+
+  void _irARegistrarCompra() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => const RegistrarCompraScreen()),
+    ).then((_) {
+      Provider.of<InventarioProvider>(context, listen: false).cargarInventario();
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<InventarioProvider>();
+    final authProvider = context.watch<AuthProvider>();
+    final isDesktop = MediaQuery.of(context).size.width > 900;
 
-    return AlertDialog(
-      title: const Row(
-        children: [
-          Icon(Icons.sync_alt, color: AppColors.warning),
-          SizedBox(width: 12),
-          Text('Ajustar Stock'),
+    return Scaffold(
+      key: _scaffoldKey,
+      backgroundColor: Colors.grey[100],
+      appBar: AppBar(
+        title: const Text('Inventario Central', style: TextStyle(fontWeight: FontWeight.bold)),
+        backgroundColor: Colors.white,
+        foregroundColor: Colors.black87,
+        elevation: 1,
+        leading: IconButton(
+          icon: const Icon(Icons.menu),
+          onPressed: () {
+            if (isDesktop) {
+              setState(() => _isSidebarOpen = !_isSidebarOpen);
+            } else {
+              _scaffoldKey.currentState?.openDrawer();
+            }
+          },
+        ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            tooltip: 'Actualizar Inventario',
+            onPressed: () => Provider.of<InventarioProvider>(context, listen: false).cargarInventario(),
+          ),
+          const SizedBox(width: 16),
         ],
       ),
-      content: Form(
-        key: _formKey,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+      drawer: isDesktop ? null : Drawer(child: _buildSidebarMenu(context, authProvider)),
+      body: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (isDesktop)
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 300),
+              curve: Curves.easeInOut,
+              width: _isSidebarOpen ? 260 : 0,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                physics: const NeverScrollableScrollPhysics(),
+                child: SizedBox(
+                  width: 260,
+                  child: Container(
+                    color: Colors.white,
+                    child: _buildSidebarMenu(context, authProvider),
+                  ),
+                ),
+              ),
+            ),
+          
+          Expanded(child: _buildMainContent(context)),
+        ],
+      ),
+      floatingActionButton: !isDesktop
+          ? FloatingActionButton.extended(
+              onPressed: () => _irARegistrarCompra(),
+              icon: const Icon(Icons.add_shopping_cart),
+              label: const Text('Ingresar'),
+            )
+          : null,
+    );
+  }
+
+  // =========================================================================
+  // MENÚ LATERAL (SIDEBAR / DRAWER)
+  // =========================================================================
+  Widget _buildSidebarMenu(BuildContext context, AuthProvider authProvider) {
+    final user = authProvider.user;
+    return Column(
+      children: [
+        UserAccountsDrawerHeader(
+          decoration: BoxDecoration(color: Colors.blueGrey[900]),
+          accountName: Text(user?.nombreUsuario ?? 'Usuario', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          accountEmail: Text(user?.displayRole ?? 'Administrador', style: const TextStyle(color: Colors.amber)),
+          currentAccountPicture: CircleAvatar(
+            backgroundColor: Colors.white,
+            child: Text(
+              user?.nombreUsuario.substring(0, 1).toUpperCase() ?? 'U',
+              style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.blueGrey[900]),
+            ),
+          ),
+        ),
+        Expanded(
+          child: ListView(
+            padding: EdgeInsets.zero,
             children: [
-              Text(
-                widget.item.eppNombre ?? 'EPP Seleccionado',
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-              Text(
-                'Stock Actual: ${widget.item.cantidadActual} | Estado: ${widget.item.estadoNombre}',
-                style: TextStyle(fontSize: 13, color: Colors.grey[600]),
-              ),
-              const SizedBox(height: 24),
-              
-              // Selector de Tipo de Ajuste
-              Text(
-                'Tipo de Ajuste *',
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w500,
-                    ),
-              ),
-              const SizedBox(height: 8),
-              SegmentedButton<String>(
-                style: SegmentedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  backgroundColor: Colors.grey[200],
-                  foregroundColor: Colors.grey[700],
-                  selectedBackgroundColor: _tipoAjuste == 'INGRESO' 
-                      ? AppColors.success.withOpacity(0.9)
-                      : AppColors.error.withOpacity(0.9),
-                  selectedForegroundColor: Colors.white,
-                ),
-                segments: const [
-                  ButtonSegment(
-                    value: 'INGRESO',
-                    label: Text('Ingreso'),
-                    icon: Icon(Icons.add),
-                  ),
-                  ButtonSegment(
-                    value: 'SALIDA',
-                    label: Text('Salida'),
-                    icon: Icon(Icons.remove),
-                  ),
-                ],
-                selected: {_tipoAjuste},
-                onSelectionChanged: (Set<String> newSelection) {
-                  setState(() {
-                    _tipoAjuste = newSelection.first;
-                  });
-                },
-              ),
-              const SizedBox(height: 16),
-              
-              // Campo de Cantidad
-              TextFormField(
-                controller: _cantidadController,
-                decoration: const InputDecoration(
-                  labelText: 'Cantidad a Ajustar *',
-                  hintText: 'Ej: 10',
-                  prefixIcon: Icon(Icons.numbers),
-                  border: OutlineInputBorder(),
-                ),
-                keyboardType: TextInputType.number,
-                validator: (value) {
-                  if (value == null || value.isEmpty) {
-                    return 'Campo requerido';
-                  }
-                  final cant = int.tryParse(value);
-                  if (cant == null || cant <= 0) {
-                    return 'Debe ser un número mayor a 0';
-                  }
-                  if (_tipoAjuste == 'SALIDA' &&
-                      cant > widget.item.cantidadActual) {
-                    return 'No se puede sacar más de lo que hay (${widget.item.cantidadActual})';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 16),
-              
-              // Campo de Motivo
-              TextFormField(
-                controller: _motivoController,
-                decoration: const InputDecoration(
-                  labelText: 'Motivo del Ajuste *',
-                  hintText: 'Ej: Corrección de conteo',
-                  prefixIcon: Icon(Icons.description_outlined),
-                  border: OutlineInputBorder(),
-                ),
-                maxLines: 3,
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'El motivo es obligatorio';
-                  }
-                  return null;
-                },
-              ),
+              _buildMenuItem(Icons.dashboard, 'Dashboard', () {
+                Navigator.pushReplacementNamed(context, '/home');
+              }),
+              _buildMenuItem(Icons.book, 'Catálogo de EPPs', () {
+                Navigator.pushReplacementNamed(context, '/catalogo');
+              }),
+              _buildMenuItem(Icons.inventory_2, 'Inventario Central', () {
+                if (!MediaQuery.of(context).size.width.isFinite || MediaQuery.of(context).size.width <= 900) {
+                  Navigator.pop(context);
+                }
+              }),
+              _buildMenuItem(Icons.business, 'Gestión de Áreas', () {
+                Navigator.pushReplacementNamed(context, '/areas');
+              }),
             ],
           ),
         ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: provider.isAdjusting ? null : () => Navigator.pop(context),
-          child: const Text('Cancelar'),
-        ),
-        ElevatedButton(
-          onPressed: provider.isAdjusting ? null : _handleSubmit,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: _tipoAjuste == 'INGRESO' 
-                ? AppColors.success 
-                : AppColors.error,
-            foregroundColor: Colors.white,
-          ),
-          child: provider.isAdjusting
-              ? const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: Colors.white,
+        const Divider(),
+        ListTile(
+          leading: const Icon(Icons.logout, color: Colors.red),
+          title: const Text('Cerrar Sesión', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
+          onTap: () async {
+            final confirm = await showDialog<bool>(
+              context: context,
+              builder: (context) => AlertDialog(
+                title: const Text('Cerrar Sesión'),
+                content: const Text('¿Estás seguro de que deseas salir del sistema?'),
+                actions: [
+                  TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
+                  ElevatedButton(
+                    onPressed: () => Navigator.pop(context, true),
+                    style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+                    child: const Text('Cerrar Sesión', style: TextStyle(color: Colors.white)),
                   ),
-                )
-              : const Text('Confirmar Ajuste'),
+                ],
+              ),
+            );
+            if (confirm == true && context.mounted) {
+              await authProvider.logout();
+              if (context.mounted) Navigator.pushReplacementNamed(context, '/login');
+            }
+          },
         ),
+        const SizedBox(height: 16),
+      ],
+    );
+  }
+
+  Widget _buildMenuItem(IconData icon, String title, VoidCallback onTap) {
+    return ListTile(
+      leading: Icon(icon, color: Colors.blueGrey[700]),
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w500)),
+      onTap: onTap,
+    );
+  }
+
+  // =========================================================================
+  // CONTENIDO PRINCIPAL
+  // =========================================================================
+  Widget _buildMainContent(BuildContext context) {
+    final isDesktop = MediaQuery.of(context).size.width > 900;
+
+    return Consumer<InventarioProvider>(
+      builder: (context, provider, child) {
+        if (provider.isLoading) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        if (provider.errorMessage != null && provider.inventario.isEmpty) {
+          return Center(child: Text('Error: ${provider.errorMessage}', style: const TextStyle(color: Colors.red)));
+        }
+
+        final inventarioTotal = provider.inventario;
+
+        int totalEppsTipos = inventarioTotal.length;
+        double valorTotalStock = 0.0;
+        int eppsConBajoStock = 0;
+
+        for (var item in inventarioTotal) {
+          valorTotalStock += (item.cantidadActual * (item.costoUnitario ?? 0.0));
+          if (item.necesitaReposicion) eppsConBajoStock++;
+        }
+
+        final proveedoresDisponibles = _getProveedores(inventarioTotal);
+        final estadosDisponibles = _getEstados(inventarioTotal);
+
+        final listaFiltrada = inventarioTotal.where((item) {
+          final query = _searchQuery.toLowerCase();
+          final matchSearch = item.eppNombre.toLowerCase().contains(query);
+          final matchProv = _selectedProveedor == 'Todos' || item.proveedor == _selectedProveedor;
+          final matchEstado = _selectedEstado == 'Todos' || item.estadoNombre == _selectedEstado;
+
+          return matchSearch && matchProv && matchEstado;
+        }).toList();
+
+        return CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: Wrap(
+                  spacing: 16,
+                  runSpacing: 16,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    _buildStatCard(
+                      title: 'Tipos de EPPs',
+                      value: '$totalEppsTipos',
+                      icon: Icons.category_outlined,
+                      color: Colors.blue,
+                      width: isDesktop ? 250 : double.infinity,
+                    ),
+                    _buildStatCard(
+                      title: 'Valor Total Stock',
+                      value: 'S/. ${valorTotalStock.toStringAsFixed(2)}',
+                      icon: Icons.account_balance_wallet_outlined,
+                      color: Colors.green,
+                      width: isDesktop ? 300 : double.infinity,
+                    ),
+                    _buildStatCard(
+                      title: 'Alertas de Stock',
+                      value: '$eppsConBajoStock',
+                      icon: Icons.warning_amber_rounded,
+                      color: eppsConBajoStock > 0 ? Colors.orange : Colors.grey,
+                      width: isDesktop ? 250 : double.infinity,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+                child: Container(
+                  padding: const EdgeInsets.all(16.0),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 8, offset: const Offset(0, 2))],
+                  ),
+                  child: Wrap(
+                    spacing: 16,
+                    runSpacing: 16,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minWidth: 180,
+                          maxWidth: isDesktop ? 400 : double.infinity,
+                        ),
+                        child: TextField(
+                          controller: _searchCtrl,
+                          decoration: InputDecoration(
+                            hintText: 'Buscar EPP por nombre...',
+                            prefixIcon: const Icon(Icons.search),
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                            filled: true,
+                            fillColor: Colors.grey[50],
+                          ),
+                          onChanged: (val) => setState(() => _searchQuery = val),
+                        ),
+                      ),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minWidth: 140,
+                          maxWidth: isDesktop ? 300 : double.infinity,
+                        ),
+                        child: DropdownButtonFormField<String>(
+                          decoration: InputDecoration(
+                            labelText: 'Proveedor',
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                          ),
+                          value: proveedoresDisponibles.contains(_selectedProveedor) ? _selectedProveedor : 'Todos',
+                          items: proveedoresDisponibles.map((p) => DropdownMenuItem(value: p, child: Text(p, overflow: TextOverflow.ellipsis))).toList(),
+                          onChanged: (val) => setState(() => _selectedProveedor = val),
+                        ),
+                      ),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minWidth: 130,
+                          maxWidth: isDesktop ? 240 : double.infinity,
+                        ),
+                        child: DropdownButtonFormField<String>(
+                          decoration: InputDecoration(
+                            labelText: 'Estado',
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                          ),
+                          value: estadosDisponibles.contains(_selectedEstado) ? _selectedEstado : 'Todos',
+                          items: estadosDisponibles.map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(),
+                          onChanged: (val) => setState(() => _selectedEstado = val),
+                        ),
+                      ),
+                      if (isDesktop)
+                        ElevatedButton.icon(
+                          icon: const Icon(Icons.add_shopping_cart),
+                          label: const Text('Comprar / Ingresar'),
+                          style: ElevatedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          ),
+                          onPressed: () => _irARegistrarCompra(),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+
+            if (listaFiltrada.isEmpty)
+              SliverFillRemaining(
+                child: Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.inventory_2_outlined, size: 64, color: Colors.grey[400]),
+                      const SizedBox(height: 16),
+                      Text('No hay resultados.', style: TextStyle(fontSize: 18, color: Colors.grey[600])),
+                    ],
+                  ),
+                ),
+              )
+            else
+              SliverPadding(
+                padding: const EdgeInsets.all(16.0),
+                sliver: SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (context, index) {
+                      return _buildInventoryRowCard(listaFiltrada[index]);
+                    },
+                    childCount: listaFiltrada.length,
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildStatCard({required String title, required String value, required IconData icon, required Color color, required double width}) {
+    return Container(
+      width: width,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withOpacity(0.3), width: 1.5),
+        boxShadow: [
+          BoxShadow(color: color.withOpacity(0.1), blurRadius: 10, offset: const Offset(0, 4)),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(color: color.withOpacity(0.1), shape: BoxShape.circle),
+            child: Icon(icon, color: color, size: 28),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: TextStyle(color: Colors.grey[600], fontSize: 13, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 4),
+                Text(value, style: const TextStyle(color: Colors.black87, fontSize: 22, fontWeight: FontWeight.bold)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildInventoryRowCard(InventarioCentral item) {
+    final bool isWarning = item.necesitaReposicion;
+
+    return Card(
+      elevation: 1,
+      margin: const EdgeInsets.only(bottom: 12),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: isWarning ? Colors.orangeAccent : Colors.grey.shade200, width: isWarning ? 2 : 1),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Wrap(
+          spacing: 20,
+          runSpacing: 16,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          alignment: WrapAlignment.spaceBetween,
+          children: [
+            SizedBox(
+              width: 250,
+              child: Text(
+                item.eppNombre,
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+              ),
+            ),
+            Wrap(
+              spacing: 24,
+              runSpacing: 12,
+              children: [
+                _buildStatColumn('Costo Unit.', 'S/. ${item.costoUnitario?.toStringAsFixed(2) ?? "0.00"}', Icons.monetization_on_outlined),
+                _buildStatColumn('Proveedor', item.proveedor ?? '-', Icons.local_shipping_outlined),
+                _buildStatColumn('Lote', item.lote ?? '-', Icons.layers_outlined),
+                _buildStatColumn('Adquisición', item.fechaAdquisicion ?? '-', Icons.calendar_today_outlined),
+              ],
+            ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: item.colorEstado.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: item.colorEstado.withOpacity(0.5)),
+                  ),
+                  child: Text(
+                    item.estadoNombre,
+                    style: TextStyle(color: item.colorEstado, fontWeight: FontWeight.bold, fontSize: 12),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: item.necesitaReposicion ? Colors.red[50] : Colors.blue[50],
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: item.necesitaReposicion ? Colors.red : Colors.blue.shade200),
+                  ),
+                  child: Column(
+                    children: [
+                      const Text('CANTIDAD', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.grey)),
+                      Text(
+                        '${item.cantidadActual}',
+                        style: TextStyle(
+                          fontSize: 22, 
+                          fontWeight: FontWeight.bold, 
+                          color: item.necesitaReposicion ? Colors.red : Colors.blue[800]
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStatColumn(String label, String value, IconData icon) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 14, color: Colors.grey[500]),
+            const SizedBox(width: 4),
+            Text(label, style: TextStyle(color: Colors.grey[500], fontSize: 12)),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text(value, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
       ],
     );
   }

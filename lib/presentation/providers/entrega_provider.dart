@@ -4,7 +4,7 @@ import '../../data/models/entrega_model.dart';
 import '../../data/models/area_model.dart'; // Importar InventarioAreaModel
 import '../../data/repositories/entrega_repository.dart';
 import '../../data/repositories/inventario_repository.dart';
-
+/*
 class EntregaProvider extends ChangeNotifier {
   final EntregaRepository _entregaRepository;
   final InventarioRepository _inventarioRepository;
@@ -181,3 +181,4 @@ class EntregaProvider extends ChangeNotifier {
     notifyListeners();
   }
 }
+*/

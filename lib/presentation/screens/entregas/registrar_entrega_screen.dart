@@ -7,7 +7,7 @@ import '../../../data/models/entrega_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/entrega_provider.dart';
 import '../../widgets/custom_button.dart';
-
+/*
 class RegistrarEntregaScreen extends StatefulWidget {
   final TrabajadorAreaModel trabajador;
   const RegistrarEntregaScreen({super.key, required this.trabajador});
@@ -422,3 +422,4 @@ class _AgregarEppDialogState extends State<_AgregarEppDialog> {
     );
   }
 }
+*/

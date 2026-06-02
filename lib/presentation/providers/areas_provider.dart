@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../../data/models/area_model.dart';
 import '../../data/models/transferencia_stock_dto.dart';
 import '../../data/repositories/areas_repository.dart';
-
+/*
 class AreasProvider extends ChangeNotifier {
   final AreasRepository _repository;
 
@@ -254,3 +254,4 @@ class AreasProvider extends ChangeNotifier {
     return message;
   }
 }
+*/

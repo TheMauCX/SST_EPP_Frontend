@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'catalogo_epp_model.dart';
-
+/*
 class AreaModel {
   final int areaId;
   final String nombreArea;
@@ -173,3 +173,4 @@ class InventarioAreaModel {
     );
   }
 }
+*/

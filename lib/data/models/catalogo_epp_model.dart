@@ -1,104 +1,92 @@
-enum TipoUso { CONSUMIBLE, DURADERO }
-
-class CatalogoEppModel {
-  final int? catalogoEppId;
-  final String codigoIdentificacion;
+class CatalogoEpp {
+  final int? eppId;
   final String nombreEpp;
-  final String? especificacionesTecnicas;
-  final TipoUso tipoUso;
-  final int? vidaUtilMeses;
-  final String? nivelProteccion;
-  final String? tallas;  
-  final String? marca;
-  final String? unidadMedida; 
- 
+  final String caracteristicas;
+  final String fabricante;
+  final String? aprobacionesNormas;
+  final String tiempoUsoFabricante;
+  final String tiempoUsoOperacion;
+  final String condicionesMantenimiento;
+  final String condicionesAlmacenamiento;
+  final String condicionesCambioPrematuro;
+  final String tipoUso;
   final bool activo;
-  final DateTime? fechaCreacion;
-  final DateTime? fechaActualizacion;
-  
-  CatalogoEppModel({
-    this.catalogoEppId,
-    required this.codigoIdentificacion,
+  final String? fotoReferencia;
+  final String? fechaCreacion;
+  final String? fechaActualizacion;
+
+  CatalogoEpp({
+    this.eppId,
     required this.nombreEpp,
-    this.especificacionesTecnicas,
+    required this.caracteristicas,
+    required this.fabricante,
+    this.aprobacionesNormas,
+    required this.tiempoUsoFabricante,
+    required this.tiempoUsoOperacion,
+    required this.condicionesMantenimiento,
+    required this.condicionesAlmacenamiento,
+    required this.condicionesCambioPrematuro,
     required this.tipoUso,
-    this.vidaUtilMeses,
-    this.nivelProteccion,
-    this.tallas,
-    this.marca,
-    this.unidadMedida,
     this.activo = true,
+    this.fotoReferencia,
     this.fechaCreacion,
     this.fechaActualizacion,
   });
-  
-  factory CatalogoEppModel.fromJson(Map<String, dynamic> json) {
-    return CatalogoEppModel(
-      catalogoEppId: json['eppId'] ?? json['catalogoEppId'],
-      codigoIdentificacion: json['codigoIdentificacion'] ?? '',
+
+  factory CatalogoEpp.fromJson(Map<String, dynamic> json) {
+    return CatalogoEpp(
+      eppId: json['eppId'],
       nombreEpp: json['nombreEpp'] ?? '',
-      especificacionesTecnicas: json['especificacionesTecnicas'],
-      tipoUso: json['tipoUso'] == 'CONSUMIBLE' 
-          ? TipoUso.CONSUMIBLE 
-          : TipoUso.DURADERO,
-      vidaUtilMeses: json['vidaUtilMeses'],
-      nivelProteccion: json['nivelProteccion'],
-      tallas: json['tallas'],
-      marca: json['marca'],
-      unidadMedida: json['unidadMedida'],
+      caracteristicas: json['caracteristicas'] ?? '',
+      fabricante: json['fabricante'] ?? '',
+      aprobacionesNormas: json['aprobacionesNormas'],
+      tiempoUsoFabricante: json['tiempoUsoFabricante'] ?? '',
+      tiempoUsoOperacion: json['tiempoUsoOperacion'] ?? '',
+      condicionesMantenimiento: json['condicionesMantenimiento'] ?? '',
+      condicionesAlmacenamiento: json['condicionesAlmacenamiento'] ?? '',
+      condicionesCambioPrematuro: json['condicionesCambioPrematuro'] ?? '',
+      tipoUso: json['tipoUso'] ?? 'DURADERO',
       activo: json['activo'] ?? true,
-      fechaCreacion: json['fechaCreacion'] != null
-          ? DateTime.parse(json['fechaCreacion'])
-          : null,
-      fechaActualizacion: json['fechaActualizacion'] != null
-          ? DateTime.parse(json['fechaActualizacion'])
-          : null,
+      fotoReferencia: json['fotoReferencia'],
+      fechaCreacion: json['fechaCreacion'],
+      fechaActualizacion: json['fechaActualizacion'],
     );
   }
-  
-  Map<String, dynamic> toJson() {
+
+  // MÉTODO PARA CREAR (POST)
+  // El RequestDTO del backend SOLO acepta estos 11 campos. NO envía "activo" ni "eppId"
+  Map<String, dynamic> toJsonRequest() {
     return {
-      if (catalogoEppId != null) 'eppId': catalogoEppId,
-      'codigoIdentificacion': codigoIdentificacion,
       'nombreEpp': nombreEpp,
-      if (especificacionesTecnicas != null) 'especificacionesTecnicas': especificacionesTecnicas,
-      'tipoUso': tipoUso.name,
-      if (vidaUtilMeses != null) 'vidaUtilMeses': vidaUtilMeses,
-      if (nivelProteccion != null) 'nivelProteccion': nivelProteccion,
-      if (tallas != null) 'tallas': tallas,
-      if (marca != null) 'marca': marca,
-      if (unidadMedida != null) 'unidadMedida': unidadMedida,
-      'activo': activo,
+      'tipoUso': tipoUso,
+      'aprobacionesNormas': aprobacionesNormas ?? '',
+      'caracteristicas': caracteristicas,
+      'fabricante': fabricante,
+      'tiempoUsoFabricante': tiempoUsoFabricante,
+      'tiempoUsoOperacion': tiempoUsoOperacion,
+      'condicionesMantenimiento': condicionesMantenimiento,
+      'condicionesAlmacenamiento': condicionesAlmacenamiento,
+      'condicionesCambioPrematuro': condicionesCambioPrematuro,
+      'fotoReferencia': fotoReferencia,
     };
   }
-  
-  CatalogoEppModel copyWith({
-    int? catalogoEppId,
-    String? codigoIdentificacion,
-    String? nombreEpp,
-    String? especificacionesTecnicas,
-    TipoUso? tipoUso,
-    int? vidaUtilMeses,
-    String? nivelProteccion,
-    String? tallas,
-    String? marca,
-    String? unidadMedida,
-    bool? activo,
-  }) {
-    return CatalogoEppModel(
-      catalogoEppId: catalogoEppId ?? this.catalogoEppId,
-      codigoIdentificacion: codigoIdentificacion ?? this.codigoIdentificacion,
-      nombreEpp: nombreEpp ?? this.nombreEpp,
-      especificacionesTecnicas: especificacionesTecnicas ?? this.especificacionesTecnicas,
-      tipoUso: tipoUso ?? this.tipoUso,
-      vidaUtilMeses: vidaUtilMeses ?? this.vidaUtilMeses,
-      nivelProteccion: nivelProteccion ?? this.nivelProteccion,
-      tallas: tallas ?? this.tallas,
-      marca: marca ?? this.marca,
-      unidadMedida: unidadMedida ?? this.unidadMedida,
-      activo: activo ?? this.activo,
-      fechaCreacion: fechaCreacion,
-      fechaActualizacion: fechaActualizacion,
-    );
+
+  // MÉTODO PARA ACTUALIZAR (PUT)
+  // El UpdateDTO del backend SÍ acepta "activo" para poder dar de baja.
+  Map<String, dynamic> toJsonUpdate() {
+    return {
+      'nombreEpp': nombreEpp,
+      'tipoUso': tipoUso,
+      'aprobacionesNormas': aprobacionesNormas ?? '',
+      'caracteristicas': caracteristicas,
+      'fabricante': fabricante,
+      'tiempoUsoFabricante': tiempoUsoFabricante,
+      'tiempoUsoOperacion': tiempoUsoOperacion,
+      'condicionesMantenimiento': condicionesMantenimiento,
+      'condicionesAlmacenamiento': condicionesAlmacenamiento,
+      'condicionesCambioPrematuro': condicionesCambioPrematuro,
+      'fotoReferencia': fotoReferencia,
+      'activo': activo, 
+    };
   }
 }

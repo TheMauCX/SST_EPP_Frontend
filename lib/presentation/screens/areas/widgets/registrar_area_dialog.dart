@@ -4,7 +4,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../providers/areas_provider.dart';
 import '../../../widgets/custom_text_field.dart';
 import '../../../widgets/custom_button.dart';
-
+/*
 class RegistrarAreaDialog extends StatefulWidget {
   const RegistrarAreaDialog({super.key});
 
@@ -193,3 +193,4 @@ class _RegistrarAreaDialogState extends State<RegistrarAreaDialog> {
     );
   }
 }
+*/

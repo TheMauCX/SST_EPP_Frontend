@@ -5,7 +5,7 @@ import '../../providers/auth_provider.dart'; // Importar AuthProvider
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/role_helper.dart'; // Importar RoleHelper
 import 'widgets/registrar_area_dialog.dart'; 
-
+/*
 class AreasScreen extends StatefulWidget {
   const AreasScreen({super.key});
 
@@ -327,3 +327,4 @@ class _StatCard extends StatelessWidget {
     );
   }
 }
+*/

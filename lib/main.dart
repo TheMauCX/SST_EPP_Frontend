@@ -11,33 +11,87 @@ import 'data/repositories/inventario_repository.dart';
 import 'data/repositories/areas_repository.dart';
 import 'data/repositories/estado_epp_repository.dart';
 import 'data/repositories/trabajador_repository.dart';
-import 'data/repositories/entrega_repository.dart'; // ✅ NUEVO
+import 'data/repositories/entrega_repository.dart';
+import 'data/repositories/catalogo_repository.dart';
+import 'data/repositories/compra_repository.dart';
+
 // Providers
 import 'presentation/providers/auth_provider.dart';
 import 'presentation/providers/inventario_provider.dart';
 import 'presentation/providers/areas_provider.dart';
 import 'presentation/providers/estado_epp_provider.dart';
 import 'presentation/providers/trabajador_provider.dart';
-import 'presentation/providers/entrega_provider.dart'; // ✅ NUEVO
+import 'presentation/providers/entrega_provider.dart';
+import 'presentation/providers/catalogo_provider.dart';
+import 'presentation/providers/compra_provider.dart';
 
 // Screens
 import 'presentation/screens/auth/login_screen.dart';
 import 'presentation/screens/auth/forgot_password_screen.dart';
 import 'presentation/screens/home/home_screen.dart';
 import 'presentation/screens/inventario/inventario_screen.dart';
-import 'presentation/screens/inventario/registrar_epp_screen.dart';
-import 'presentation/screens/inventario/registrar_inventario_screen.dart';
 import 'presentation/screens/inventario/actualizar_inventario_screen.dart';
 import 'presentation/screens/areas/areas_screen.dart';
 import 'presentation/screens/areas/area_detalle_screen.dart';
 import 'presentation/screens/entregas/registrar_entrega_screen.dart';
+import 'presentation/screens/catalogo/catalogo_screen.dart';
 
 // Models
-import 'data/models/inventario_central_model.dart';
-import 'data/models/area_model.dart';
+import 'data/models/inventario_central_model.dart'; // Asegúrate que esta importación sea correcta según tu proyecto
+// import 'data/models/area_model.dart';
+// import 'data/models/trabajador_model.dart';
 
 void main() {
-  runApp(const MyApp());
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // Inicializar servicio API
+  final apiService = ApiService();
+
+  // Inicializar repositorios
+  final authRepository = AuthRepository(apiService);
+  final inventarioRepository = InventarioRepository(); // Si tu InventarioRepository recibe apiService, ponlo aquí
+  /*final areasRepository = AreasRepository(apiService);*/
+  final estadoEppRepository = EstadoEppRepository(apiService);
+  final trabajadorRepository = TrabajadorRepository(apiService);
+  //final entregaRepository = EntregaRepository(apiService);
+  
+  // NUEVOS REPOSITORIOS
+  final catalogoRepository = CatalogoRepository(); 
+  final compraRepository = CompraRepository();
+
+  runApp(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(
+          create: (_) => AuthProvider(authRepository),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => InventarioProvider(inventarioRepository),
+        ),
+        /*ChangeNotifierProvider(
+          create: (_) => AreasProvider(areasRepository),
+        ),*/
+        ChangeNotifierProvider(
+          create: (_) => EstadoEppProvider(estadoEppRepository),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => TrabajadorProvider(trabajadorRepository),
+        ),
+        /*ChangeNotifierProvider(
+          create: (_) => EntregaProvider(entregaRepository),
+        ),*/
+        
+        // NUEVOS PROVIDERS (Con Inyección de Dependencias)
+        ChangeNotifierProvider(
+          create: (_) => CatalogoProvider(catalogoRepository),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => CompraProvider(compraRepository),
+        ),
+      ],
+      child: const MyApp(),
+    ),
+  );
 }
 
 class MyApp extends StatelessWidget {
@@ -45,57 +99,27 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Inicializar servicios
-    final apiService = ApiService();
-
-    // Inicializar repositorios
-    final authRepository = AuthRepository(apiService);
-    final inventarioRepository = InventarioRepository(apiService);
-    final areasRepository = AreasRepository(apiService);
-    final estadoEppRepository = EstadoEppRepository(apiService);
-    final trabajadorRepository = TrabajadorRepository(apiService);
-    final entregaRepository = EntregaRepository(apiService);
-
-    return MultiProvider(
-      providers: [
-        // Auth Provider
-        ChangeNotifierProvider(
-          create: (_) => AuthProvider(authRepository),
-        ),
-        // Inventario Provider
-        ChangeNotifierProvider(
-          create: (_) => InventarioProvider(inventarioRepository),
-        ),
-        // Areas Provider
-        ChangeNotifierProvider(
-          create: (_) => AreasProvider(areasRepository),
-        ),
-        // NUEVO: Estado EPP Provider
-        ChangeNotifierProvider(
-          create: (_) => EstadoEppProvider(estadoEppRepository),
-        ),
-        //  NUEVO PROVIDER
-        ChangeNotifierProvider(
-          create: (_) => TrabajadorProvider(trabajadorRepository),
-        ),
-        ChangeNotifierProvider(
-          create: (_) => EntregaProvider(entregaRepository, inventarioRepository),
-        ),
-      ],
-      child: MaterialApp(
-        title: 'Sistema de Gestión de EPPs',
+    return Consumer<AuthProvider>(
+      builder: (context, authProvider, _) => MaterialApp(
+        title: 'SST EPP App',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.lightTheme,
-        initialRoute: '/',
+        // En lugar de usar initialRoute, usamos home para manejar el estado
+        home: const AuthWrapper(),
         onGenerateRoute: (settings) {
+          // Si no está autenticado y no es login o forgot password, redirigir a login
+          if (!authProvider.isAuthenticated &&
+              settings.name != '/' &&
+              settings.name != '/forgot-password') {
+            return MaterialPageRoute(
+              builder: (context) => const LoginScreen(),
+            );
+          }
+
           switch (settings.name) {
             case '/':
               return MaterialPageRoute(
                 builder: (context) => const AuthWrapper(),
-              );
-            case '/login':
-              return MaterialPageRoute(
-                builder: (context) => const LoginScreen(),
               );
             case '/forgot-password':
               return MaterialPageRoute(
@@ -105,24 +129,23 @@ class MyApp extends StatelessWidget {
               return MaterialPageRoute(
                 builder: (context) => const HomeScreen(),
               );
+            
+            // RUTAS ACTIVAS
+            case '/catalogo':
+              return MaterialPageRoute(
+                builder: (context) => const CatalogoScreen(),
+              );
             case '/inventario':
               return MaterialPageRoute(
                 builder: (context) => const InventarioScreen(),
               );
-            case '/registrar-epp':
+              
+            // RUTAS AÚN COMENTADAS O POR ARREGLAR
+            /*case '/actualizar-inventario':
+              final inventario = settings.arguments as InventarioAreaModel;
               return MaterialPageRoute(
-                builder: (context) => const RegistrarEppScreen(),
-              );
-            case '/registrar-inventario':
-              return MaterialPageRoute(
-                builder: (context) => const RegistrarInventarioScreen(),
-              );
-            case '/actualizar-inventario':
-              final inventario = settings.arguments as InventarioCentralModel;
-              return MaterialPageRoute(
-                builder: (context) => ActualizarInventarioScreen(
-                  inventario: inventario,
-                ),
+                builder: (context) =>
+                    ActualizarInventarioScreen(inventario: inventario),
               );
             case '/areas':
               return MaterialPageRoute(
@@ -138,7 +161,7 @@ class MyApp extends StatelessWidget {
               return MaterialPageRoute(
                 builder: (context) =>
                     RegistrarEntregaScreen(trabajador: trabajador),
-              );
+              );*/
             default:
               return MaterialPageRoute(
                 builder: (context) => const LoginScreen(),
