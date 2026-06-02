@@ -2,7 +2,7 @@ import '../models/area_model.dart';
 import '../models/catalogo_epp_model.dart';
 import '../models/entrega_model.dart';
 import '../services/api_service.dart';
-/*
+
 class EntregaRepository {
   final ApiService _apiService;
 
@@ -44,11 +44,11 @@ class EntregaRepository {
   /// Obtiene EPPs duraderos del catálogo
   /// GET /api/v1/catalogo-epp/tipo/DURADERO
   /// (Este método ya no es necesario si el provider usa InventarioRepository)
-  Future<List<CatalogoEppModel>> getDuraderosDeCatalogo() async {
+  Future<List<CatalogoEpp>> getDuraderosDeCatalogo() async {
     try {
       final response = await _apiService.get('/catalogo-epp/tipo/DURADERO');
       final List<dynamic> data = response.data;
-      return data.map((json) => CatalogoEppModel.fromJson(json)).toList();
+      return data.map((json) => CatalogoEpp.fromJson(json)).toList();
     } catch (e) {
       throw Exception('Error al cargar EPPs duraderos: ${e.toString()}');
     }
@@ -75,4 +75,3 @@ class EntregaRepository {
     }
   }
 }
-*/

@@ -3,13 +3,15 @@ import 'package:provider/provider.dart';
 import '../../providers/areas_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/inventario_provider.dart';
+import '../../providers/catalogo_provider.dart';
 import '../../providers/estado_epp_provider.dart';
 import '../../../data/models/area_model.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/role_helper.dart';
 import 'widgets/registrar_trabajador_dialog.dart';
 import '../../../data/models/catalogo_epp_model.dart';
-/*
+import '../../../data/models/inventario_central_model.dart';
+
 class AreaDetalleScreen extends StatefulWidget {
   final int areaId;
 
@@ -656,7 +658,7 @@ class _CrearInventarioDialogState extends State<_CrearInventarioDialog> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<InventarioProvider>().cargarCatalogos();
+      context.read<CatalogoProvider>().cargarCatalogo();
       context.read<EstadoEppProvider>().cargarEstados();
     });
   }
@@ -758,9 +760,9 @@ class _CrearInventarioDialogState extends State<_CrearInventarioDialog> {
                   style: TextStyle(fontSize: 14, color: Colors.grey[600]),
                 ),
                 const SizedBox(height: 24),
-                Consumer<InventarioProvider>(
+                Consumer<CatalogoProvider>(
                   builder: (context, provider, _) {
-                    if (provider.catalogos.isEmpty) {
+                    if (provider.catalogoEpps.isEmpty) {
                       return const Center(
                           child: Padding(
                               padding: EdgeInsets.all(16),
@@ -772,11 +774,11 @@ class _CrearInventarioDialogState extends State<_CrearInventarioDialog> {
                           labelText: 'EPP *', border: OutlineInputBorder()),
                       value: _eppSeleccionado,
                       isExpanded: true,
-                      items: provider.catalogos.map((catalogo) {
+                      items: provider.catalogoEpps.map((catalogo) {
                         return DropdownMenuItem(
-                          value: catalogo.catalogoEppId,
+                          value: catalogo.eppId,
                           child: Text(
-                            '${catalogo.nombreEpp} (${catalogo.codigoIdentificacion})',
+                            catalogo.nombreEpp,
                             overflow: TextOverflow.ellipsis,
                             maxLines: 1,
                           ),
@@ -922,14 +924,14 @@ class _TransferirStockDialogState extends State<_TransferirStockDialog> {
   final _formKey = GlobalKey<FormState>();
   final _cantidadController = TextEditingController();
   final _motivoController = TextEditingController();
-  InventarioCentralModel? _itemSeleccionado;
+  InventarioCentral? _itemSeleccionado;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       // Cargar inventario que tenga stock y sea usable
-      context.read<InventarioProvider>().cargarInventarioStockAdecuado();
+      context.read<InventarioProvider>().cargarInventario();
     });
   }
 
@@ -1046,7 +1048,7 @@ class _TransferirStockDialogState extends State<_TransferirStockDialog> {
                       return const Text('No hay items con stock en el inventario central.');
                     }
 
-                    return DropdownButtonFormField<InventarioCentralModel>(
+                    return DropdownButtonFormField<InventarioCentral>(
                       decoration: const InputDecoration(
                         labelText: 'EPP del Inventario Central *',
                         border: OutlineInputBorder(),
@@ -1063,7 +1065,7 @@ class _TransferirStockDialogState extends State<_TransferirStockDialog> {
                                 width: 12,
                                 height: 12,
                                 decoration: BoxDecoration(
-                                  color: inv.estadoColor, // Color de estado
+                                  color: inv.colorEstado, // Color de estado
                                   shape: BoxShape.circle,
                                 ),
                               ),
@@ -1167,4 +1169,3 @@ class _TransferirStockDialogState extends State<_TransferirStockDialog> {
     );
   }
 }
-*/

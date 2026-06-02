@@ -1,7 +1,7 @@
 import '../models/area_model.dart';
 import '../models/transferencia_stock_dto.dart';
 import '../services/api_service.dart';
-/*
+
 class AreasRepository {
   final ApiService _apiService;
 
@@ -112,4 +112,3 @@ class AreasRepository {
     }
   }
 }
-*/

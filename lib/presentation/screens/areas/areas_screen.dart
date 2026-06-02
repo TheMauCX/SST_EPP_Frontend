@@ -5,7 +5,7 @@ import '../../providers/auth_provider.dart'; // Importar AuthProvider
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/role_helper.dart'; // Importar RoleHelper
 import 'widgets/registrar_area_dialog.dart'; 
-/*
+
 class AreasScreen extends StatefulWidget {
   const AreasScreen({super.key});
 
@@ -52,7 +52,7 @@ class _AreasScreenState extends State<AreasScreen> {
               showDialog(
                 context: context,
                 barrierDismissible: false,
-                builder: (context) => const RegistrarAreaDialog(),
+                builder: (context) => RegistrarAreaDialog(),
               );
             },
             icon: const Icon(Icons.add_business),
@@ -327,4 +327,3 @@ class _StatCard extends StatelessWidget {
     );
   }
 }
-*/

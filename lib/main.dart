@@ -38,8 +38,7 @@ import 'presentation/screens/catalogo/catalogo_screen.dart';
 
 // Models
 import 'data/models/inventario_central_model.dart'; // Asegúrate que esta importación sea correcta según tu proyecto
-// import 'data/models/area_model.dart';
-// import 'data/models/trabajador_model.dart';
+import 'data/models/area_model.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -49,11 +48,11 @@ void main() {
 
   // Inicializar repositorios
   final authRepository = AuthRepository(apiService);
-  final inventarioRepository = InventarioRepository(); // Si tu InventarioRepository recibe apiService, ponlo aquí
-  /*final areasRepository = AreasRepository(apiService);*/
+  final inventarioRepository = InventarioRepository();
+  final areasRepository = AreasRepository(apiService);
   final estadoEppRepository = EstadoEppRepository(apiService);
   final trabajadorRepository = TrabajadorRepository(apiService);
-  //final entregaRepository = EntregaRepository(apiService);
+  final entregaRepository = EntregaRepository(apiService);
   
   // NUEVOS REPOSITORIOS
   final catalogoRepository = CatalogoRepository(); 
@@ -68,18 +67,18 @@ void main() {
         ChangeNotifierProvider(
           create: (_) => InventarioProvider(inventarioRepository),
         ),
-        /*ChangeNotifierProvider(
+        ChangeNotifierProvider(
           create: (_) => AreasProvider(areasRepository),
-        ),*/
+        ),
         ChangeNotifierProvider(
           create: (_) => EstadoEppProvider(estadoEppRepository),
         ),
         ChangeNotifierProvider(
           create: (_) => TrabajadorProvider(trabajadorRepository),
         ),
-        /*ChangeNotifierProvider(
-          create: (_) => EntregaProvider(entregaRepository),
-        ),*/
+        ChangeNotifierProvider(
+          create: (_) => EntregaProvider(entregaRepository, areasRepository),
+        ),
         
         // NUEVOS PROVIDERS (Con Inyección de Dependencias)
         ChangeNotifierProvider(
@@ -141,8 +140,8 @@ class MyApp extends StatelessWidget {
               );
               
             // RUTAS AÚN COMENTADAS O POR ARREGLAR
-            /*case '/actualizar-inventario':
-              final inventario = settings.arguments as InventarioAreaModel;
+            case '/actualizar-inventario':
+              final inventario = settings.arguments as InventarioCentral;
               return MaterialPageRoute(
                 builder: (context) =>
                     ActualizarInventarioScreen(inventario: inventario),
@@ -161,7 +160,7 @@ class MyApp extends StatelessWidget {
               return MaterialPageRoute(
                 builder: (context) =>
                     RegistrarEntregaScreen(trabajador: trabajador),
-              );*/
+              );
             default:
               return MaterialPageRoute(
                 builder: (context) => const LoginScreen(),

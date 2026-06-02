@@ -6,9 +6,10 @@ import '../../widgets/custom_text_field.dart';
 import '../../widgets/custom_button.dart';
 import '../../../data/models/estado_epp_model.dart';
 import '../../providers/estado_epp_provider.dart';
-/*
+import '../../../data/models/inventario_central_model.dart';
+
 class ActualizarInventarioScreen extends StatefulWidget {
-  final InventarioCentralModel inventario;
+  final InventarioCentral inventario;
 
   const ActualizarInventarioScreen({Key? key, required this.inventario})
       : super(key: key);
@@ -56,12 +57,10 @@ class _ActualizarInventarioScreenState
     _proveedorController = TextEditingController(
       text: widget.inventario.proveedor ?? '',
     );
-    _observacionesController = TextEditingController(
-      text: widget.inventario.observaciones ?? '',
-    );
-
-    _fechaAdquisicion = widget.inventario.fechaAdquisicion;
-    _fechaVencimiento = widget.inventario.fechaVencimiento;
+    _observacionesController = TextEditingController(text: '');
+    
+    _fechaAdquisicion = widget.inventario.fechaAdquisicion != null ? DateTime.parse(widget.inventario.fechaAdquisicion!) : null;
+    _fechaVencimiento = widget.inventario.fechaVencimiento != null ? DateTime.parse(widget.inventario.fechaVencimiento!) : null;
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await context.read<EstadoEppProvider>().cargarEstados();
@@ -91,7 +90,7 @@ class _ActualizarInventarioScreenState
   Future<void> _handleSubmit() async {
     if (!_formKey.currentState!.validate()) return;
 
-    final inventarioId = widget.inventario.inventarioCentralId;
+    final inventarioId = widget.inventario.inventarioId;
     if (inventarioId == null) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -108,14 +107,15 @@ class _ActualizarInventarioScreenState
 
     final provider = context.read<InventarioProvider>();
 
-    final inventarioActualizado = InventarioCentralModel(
-      inventarioCentralId: widget.inventario.inventarioCentralId,
+    final inventarioActualizado = InventarioCentral(
+      inventarioId: widget.inventario.inventarioId,
       tipoUso: widget.inventario.tipoUso,
       eppId: widget.inventario.eppId,
       estadoId: _estadoSeleccionado?.estadoId ?? widget.inventario.estadoId,
+      estadoNombre: _estadoSeleccionado?.nombre ?? widget.inventario.estadoNombre,
       eppNombre: widget.inventario.eppNombre,
       eppCodigoIdentificacion: widget.inventario.eppCodigoIdentificacion,
-      cantidadActual: widget.inventario.cantidadActual, // Mantiene el valor actual
+      cantidadActual: widget.inventario.cantidadActual,
       cantidadMinima: int.parse(_stockMinimoController.text),
       cantidadMaxima: _stockMaximoController.text.isEmpty
           ? null
@@ -125,23 +125,22 @@ class _ActualizarInventarioScreenState
           : _ubicacionController.text.trim(),
       lote:
           _loteController.text.trim().isEmpty ? null : _loteController.text.trim(),
-      fechaAdquisicion: _fechaAdquisicion,
-      fechaVencimiento: _fechaVencimiento,
+      fechaAdquisicion: _fechaAdquisicion?.toIso8601String(),
+      fechaVencimiento: _fechaVencimiento?.toIso8601String(),
       costoUnitario: _costoUnitarioController.text.isEmpty
           ? null
           : double.tryParse(_costoUnitarioController.text),
       proveedor: _proveedorController.text.trim().isEmpty
           ? null
           : _proveedorController.text.trim(),
-      observaciones: _observacionesController.text.trim().isEmpty
-          ? null
-          : _observacionesController.text.trim(),
     );
 
-    final success = await provider.actualizarInventario(
-      inventarioId,
-      inventarioActualizado,
-    );
+    // TODO: Implement actualizarInventario
+    // final success = await provider.actualizarInventario(
+    //   inventarioId,
+    //   inventarioActualizado,
+    // );
+    final success = false;
 
     if (mounted) {
       if (success) {
@@ -248,7 +247,7 @@ class _ActualizarInventarioScreenState
                             Expanded(
                               child: _buildInfoCard(
                                 'Estado',
-                                widget.inventario.estadoStock,
+                                widget.inventario.estadoNombre ?? '',
                                 Icons.info_outline,
                                 _getStockColor(),
                               ),
@@ -302,12 +301,12 @@ class _ActualizarInventarioScreenState
                           Container(
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
-                              color: widget.inventario.estadoColor.withOpacity(
+                              color: widget.inventario.colorEstado.withOpacity(
                                 0.1,
                               ),
                               borderRadius: BorderRadius.circular(8),
                               border: Border.all(
-                                color: widget.inventario.estadoColor
+                                color: widget.inventario.colorEstado
                                     .withOpacity(
                                   0.3,
                                 ),
@@ -317,7 +316,7 @@ class _ActualizarInventarioScreenState
                               children: [
                                 Icon(
                                   Icons.info_outline,
-                                  color: widget.inventario.estadoColor,
+                                  color: widget.inventario.colorEstado,
                                   size: 20,
                                 ),
                                 const SizedBox(width: 12),
@@ -331,7 +330,7 @@ class _ActualizarInventarioScreenState
                                         style: TextStyle(
                                           fontWeight: FontWeight.w600,
                                           color:
-                                              widget.inventario.estadoColor,
+                                              widget.inventario.colorEstado,
                                         ),
                                       ),
                                       if (widget.inventario
@@ -698,9 +697,7 @@ class _ActualizarInventarioScreenState
   }
 
   Color _getStockColor() {
-    if (widget.inventario.bajoBajoStock) return AppColors.error;
-    if (widget.inventario.medioBajoStock) return AppColors.warning;
+    if (widget.inventario.necesitaReposicion) return AppColors.error;
     return AppColors.success;
   }
 }
-*/

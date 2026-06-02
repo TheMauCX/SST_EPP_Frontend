@@ -3,13 +3,13 @@ import '../../data/models/catalogo_epp_model.dart';
 import '../../data/models/entrega_model.dart';
 import '../../data/models/area_model.dart'; // Importar InventarioAreaModel
 import '../../data/repositories/entrega_repository.dart';
-import '../../data/repositories/inventario_repository.dart';
-/*
+import '../../data/repositories/areas_repository.dart';
+
 class EntregaProvider extends ChangeNotifier {
   final EntregaRepository _entregaRepository;
-  final InventarioRepository _inventarioRepository;
+  final AreasRepository _areasRepository;
 
-  EntregaProvider(this._entregaRepository, this._inventarioRepository);
+  EntregaProvider(this._entregaRepository, this._areasRepository);
 
   // Estado
   bool _isLoading = false;
@@ -52,7 +52,7 @@ class EntregaProvider extends ChangeNotifier {
 
     try {
       final inventarioCompleto =
-          await _inventarioRepository.obtenerInventarioPorArea(areaId);
+          await _areasRepository.obtenerInventarioArea(areaId);
 
       // CAMBIO: Filtramos por 'estadoPermiteUso' en lugar de 'NUEVO'
       final inventarioUtilizable = inventarioCompleto
@@ -181,4 +181,3 @@ class EntregaProvider extends ChangeNotifier {
     notifyListeners();
   }
 }
-*/

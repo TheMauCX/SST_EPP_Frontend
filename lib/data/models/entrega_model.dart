@@ -1,5 +1,4 @@
 import 'catalogo_epp_model.dart';
-/*
 // Modelo para enviar un item en la solicitud de entrega
 class ItemEntregaRequestDTO {
   final int eppId;
@@ -100,7 +99,7 @@ class InstanciaEppModel {
 
 // Modelo para el item en el "carrito" de entrega de la UI
 class ItemEntregaSeleccionado {
-  final CatalogoEppModel epp;
+  final CatalogoEpp epp;
   final String motivo;
   final int? cantidad; // Para consumibles Y duraderos
   final InstanciaEppModel? instancia; // Para duraderos (en otras vistas)
@@ -117,12 +116,11 @@ class ItemEntregaSeleccionado {
   // Convertir a DTO para enviar al API
   ItemEntregaRequestDTO toRequestDTO() {
     return ItemEntregaRequestDTO(
-      eppId: epp.catalogoEppId!,
+      eppId: epp.eppId!,
       motivo: motivo,
       cantidad: cantidad,
       instanciaEppId: instancia?.instanciaEppId,
       estadoNombre: estadoNombre, // <-- CAMBIO: Usa el estado guardado
     );
   }
-}
-*/
+}

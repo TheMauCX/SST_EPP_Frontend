@@ -7,7 +7,6 @@ import '../../../data/models/entrega_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/entrega_provider.dart';
 import '../../widgets/custom_button.dart';
-/*
 class RegistrarEntregaScreen extends StatefulWidget {
   final TrabajadorAreaModel trabajador;
   const RegistrarEntregaScreen({super.key, required this.trabajador});
@@ -215,7 +214,7 @@ class _RegistrarEntregaScreenState extends State<RegistrarEntregaScreen> {
               itemCount: provider.itemsParaEntrega.length,
               itemBuilder: (context, index) {
                 final item = provider.itemsParaEntrega[index];
-                final esDurable = item.epp.tipoUso == TipoUso.DURADERO;
+                final esDurable = item.epp.tipoUso == TipoUso.DURADERO.name; // CORREGIDO
                 return Card(
                   margin: const EdgeInsets.only(bottom: 8),
                   child: ListTile(
@@ -276,7 +275,7 @@ class _AgregarEppDialogState extends State<_AgregarEppDialog> {
   final _motivoController = TextEditingController(text: 'Dotación');
 
   // EPP seleccionado (del catálogo)
-  CatalogoEppModel? _eppSeleccionado;
+  CatalogoEpp? _eppSeleccionado; // CORREGIDO
   // Inventario seleccionado (para saber stock y estado)
   InventarioAreaModel? _inventarioSeleccionado;
 
@@ -288,11 +287,17 @@ class _AgregarEppDialogState extends State<_AgregarEppDialog> {
       // AMBOS tipos (consumible y durable) ahora son InventarioAreaModel
       if (epp is InventarioAreaModel) {
         _inventarioSeleccionado = epp;
-        _eppSeleccionado = CatalogoEppModel(
-          catalogoEppId: epp.eppId,
-          codigoIdentificacion: epp.codigoEpp,
+        _eppSeleccionado = CatalogoEpp( // CORREGIDO
+          eppId: epp.eppId, // CORREGIDO
           nombreEpp: epp.nombreEpp,
-          tipoUso: epp.tipoUso,
+          tipoUso: epp.tipoUso.name, // CORREGIDO
+          caracteristicas: '', // Se necesitan estos valores porque son requeridos en el modelo, aunque se usen en DTO
+          fabricante: '',
+          tiempoUsoFabricante: '',
+          tiempoUsoOperacion: '',
+          condicionesMantenimiento: '',
+          condicionesAlmacenamiento: '',
+          condicionesCambioPrematuro: '',
         );
       }
     });
@@ -422,4 +427,3 @@ class _AgregarEppDialogState extends State<_AgregarEppDialog> {
     );
   }
 }
-*/
