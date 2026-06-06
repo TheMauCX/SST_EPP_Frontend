@@ -1,44 +1,75 @@
+// ============================================================
+// compra_model.dart  —  Sprint 4
+// HU-20: El backend calcula subtotal e IGV (18% peruano).
+//        El frontend los muestra read-only en tiempo real.
+// ============================================================
+
+import 'dart:math';
+
 class DetalleCompraRequestDTO {
-  final int eppId; // Cambiado para coincidir con el backend
-  final String nombreEppReferencia; // Local (Solo para la UI, no se envía)
+  final int eppId;
+  final String nombreEppReferencia; // solo UI, no se envía al backend
   final int cantidad;
   final double precioUnitario;
+  final int? cantidadMinima;
+  final int? cantidadMaxima;
+  final String? fechaVencimiento; // formato YYYY-MM-DD
+  final String? observaciones;
 
-  DetalleCompraRequestDTO({
+  const DetalleCompraRequestDTO({
     required this.eppId,
     required this.nombreEppReferencia,
     required this.cantidad,
     required this.precioUnitario,
+    this.cantidadMinima,
+    this.cantidadMaxima,
+    this.fechaVencimiento,
+    this.observaciones,
   });
 
-  Map<String, dynamic> toJson() {
-    return {
-      'eppId': eppId,
-      'cantidad': cantidad,
-      'precioUnitario': precioUnitario,
-    };
-  }
+  double get subtotalItem => cantidad * precioUnitario;
+
+  Map<String, dynamic> toJson() => {
+        'eppId': eppId,
+        'cantidad': cantidad,
+        'precioUnitario': precioUnitario,
+        if (cantidadMinima != null) 'cantidadMinima': cantidadMinima,
+        if (cantidadMaxima != null) 'cantidadMaxima': cantidadMaxima,
+        if (fechaVencimiento != null) 'fechaVencimiento': fechaVencimiento,
+        if (observaciones != null && observaciones!.isNotEmpty)
+          'observaciones': observaciones,
+      };
 }
 
 class CompraRequestDTO {
-  final String nroFactura; // Cambiado
-  final String fechaCompra; // Formato esperado: YYYY-MM-DD
+  final String nroFactura;
+  final String fechaCompra; // YYYY-MM-DD
   final String proveedor;
-  final List<DetalleCompraRequestDTO> items; // Cambiado de detalles a items
+  final List<DetalleCompraRequestDTO> items;
 
-  CompraRequestDTO({
+  const CompraRequestDTO({
     required this.nroFactura,
     required this.fechaCompra,
     required this.proveedor,
     required this.items,
   });
 
-  Map<String, dynamic> toJson() {
-    return {
-      'nroFactura': nroFactura,
-      'fechaCompra': fechaCompra,
-      'proveedor': proveedor,
-      'items': items.map((item) => item.toJson()).toList(),
-    };
-  }
+  /// Total bruto (suma de todos los ítems)
+  double get montoTotal =>
+      items.fold(0.0, (sum, i) => sum + i.subtotalItem);
+
+  /// Subtotal sin IGV — fórmula peruana: total / 1.18
+  double get subtotal =>
+      double.parse((montoTotal / 1.18).toStringAsFixed(2));
+
+  /// IGV 18%
+  double get igv =>
+      double.parse((montoTotal - subtotal).toStringAsFixed(2));
+
+  Map<String, dynamic> toJson() => {
+        'nroFactura': nroFactura,
+        'fechaCompra': fechaCompra,
+        'proveedor': proveedor,
+        'items': items.map((i) => i.toJson()).toList(),
+      };
 }

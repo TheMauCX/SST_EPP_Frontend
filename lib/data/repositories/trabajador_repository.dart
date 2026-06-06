@@ -1,21 +1,57 @@
+// ============================================================
+// trabajador_repository.dart  —  Sprint 4
+// CRUD completo: crear, listar por área, buscar, cambiar estado
+// ============================================================
+
+import '../models/trabajador_model.dart';
 import '../services/api_service.dart';
 
 class TrabajadorRepository {
-  final ApiService _apiService;
+  final ApiService _api;
 
-  TrabajadorRepository(this._apiService);
+  TrabajadorRepository(this._api);
 
-  // Crear nuevo trabajador
-  // POST /api/v1/trabajadores
-  Future<Map<String, dynamic>> crearTrabajador(Map<String, dynamic> datos) async {
-    try {
-      final response = await _apiService.post(
-        '/trabajadores',
-        data: datos,
-      );
-      return response.data;
-    } catch (e) {
-      throw Exception('Error al crear trabajador: ${e.toString()}');
-    }
+  Future<TrabajadorModel> crearTrabajador(
+      TrabajadorRequestDTO dto) async {
+    final response =
+        await _api.post('/trabajadores', data: dto.toJson());
+    return TrabajadorModel.fromJson(
+        response.data as Map<String, dynamic>);
+  }
+
+  Future<TrabajadorModel> obtenerPorId(int id) async {
+    final response = await _api.get('/trabajadores/$id');
+    return TrabajadorModel.fromJson(
+        response.data as Map<String, dynamic>);
+  }
+
+  Future<List<TrabajadorModel>> listarActivosPorArea(int areaId) async {
+    final response =
+        await _api.get('/trabajadores/area/$areaId/activos');
+    final List<dynamic> data = response.data as List;
+    return data
+        .map((j) =>
+            TrabajadorModel.fromJson(j as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<List<TrabajadorModel>> buscarPorNombre(String nombre) async {
+    final response = await _api.get('/trabajadores/buscar',
+        queryParameters: {'nombre': nombre});
+    final List<dynamic> data = response.data as List;
+    return data
+        .map((j) =>
+            TrabajadorModel.fromJson(j as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<TrabajadorModel> cambiarEstado(
+      int id, String nuevoEstado) async {
+    final response = await _api.patch(
+      '/trabajadores/$id/estado',
+      queryParameters: {'estado': nuevoEstado},
+    );
+    return TrabajadorModel.fromJson(
+        response.data as Map<String, dynamic>);
   }
 }

@@ -1,3 +1,50 @@
+// ============================================================
+// catalogo_epp_model.dart  —  Sprint 4
+// Añade: color, tallaIds/tallasDisponibles, fichaTecnicaPath
+// HU-17 (tallas y color)  |  HU-19 (ficha técnica PDF)
+// ============================================================
+
+class CatalogoTalla {
+  final int tallaId;
+  final String nombre;
+  final String? descripcion;
+  final int? ordenVisualizacion;
+
+  const CatalogoTalla({
+    required this.tallaId,
+    required this.nombre,
+    this.descripcion,
+    this.ordenVisualizacion,
+  });
+
+  factory CatalogoTalla.fromJson(Map<String, dynamic> json) {
+    return CatalogoTalla(
+      tallaId: json['tallaId'] ?? 0,
+      nombre: json['nombre'] ?? '',
+      descripcion: json['descripcion'],
+      ordenVisualizacion: json['ordenVisualizacion'],
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'tallaId': tallaId,
+        'nombre': nombre,
+        if (descripcion != null) 'descripcion': descripcion,
+        if (ordenVisualizacion != null)
+          'ordenVisualizacion': ordenVisualizacion,
+      };
+
+  @override
+  String toString() => nombre;
+
+  @override
+  bool operator ==(Object other) =>
+      other is CatalogoTalla && other.tallaId == tallaId;
+
+  @override
+  int get hashCode => tallaId.hashCode;
+}
+
 class CatalogoEpp {
   final int? eppId;
   final String nombreEpp;
@@ -15,7 +62,14 @@ class CatalogoEpp {
   final String? fechaCreacion;
   final String? fechaActualizacion;
 
-  CatalogoEpp({
+  // Sprint 4 — HU-17
+  final String? color;
+  final List<CatalogoTalla> tallasDisponibles;
+
+  // Sprint 4 — HU-19
+  final String? fichaTecnicaPath;
+
+  const CatalogoEpp({
     this.eppId,
     required this.nombreEpp,
     required this.caracteristicas,
@@ -31,7 +85,14 @@ class CatalogoEpp {
     this.fotoReferencia,
     this.fechaCreacion,
     this.fechaActualizacion,
+    this.color,
+    this.tallasDisponibles = const [],
+    this.fichaTecnicaPath,
   });
+
+  bool get tieneTallas => tallasDisponibles.isNotEmpty;
+  bool get tieneFichaTecnica =>
+      fichaTecnicaPath != null && fichaTecnicaPath!.isNotEmpty;
 
   factory CatalogoEpp.fromJson(Map<String, dynamic> json) {
     return CatalogoEpp(
@@ -50,43 +111,83 @@ class CatalogoEpp {
       fotoReferencia: json['fotoReferencia'],
       fechaCreacion: json['fechaCreacion'],
       fechaActualizacion: json['fechaActualizacion'],
+      color: json['color'],
+      tallasDisponibles: (json['tallasDisponibles'] as List<dynamic>? ?? [])
+          .map((t) => CatalogoTalla.fromJson(t as Map<String, dynamic>))
+          .toList(),
+      fichaTecnicaPath: json['fichaTecnicaPath'],
     );
   }
 
-  // MÉTODO PARA CREAR (POST)
-  // El RequestDTO del backend SOLO acepta estos 11 campos. NO envía "activo" ni "eppId"
-  Map<String, dynamic> toJsonRequest() {
-    return {
-      'nombreEpp': nombreEpp,
-      'tipoUso': tipoUso,
-      'aprobacionesNormas': aprobacionesNormas ?? '',
-      'caracteristicas': caracteristicas,
-      'fabricante': fabricante,
-      'tiempoUsoFabricante': tiempoUsoFabricante,
-      'tiempoUsoOperacion': tiempoUsoOperacion,
-      'condicionesMantenimiento': condicionesMantenimiento,
-      'condicionesAlmacenamiento': condicionesAlmacenamiento,
-      'condicionesCambioPrematuro': condicionesCambioPrematuro,
-      'fotoReferencia': fotoReferencia,
-    };
-  }
+  // POST — no envía eppId, activo ni fechas
+  Map<String, dynamic> toJsonRequest() => {
+        'nombreEpp': nombreEpp,
+        'tipoUso': tipoUso,
+        if (aprobacionesNormas != null && aprobacionesNormas!.isNotEmpty)
+          'aprobacionesNormas': aprobacionesNormas,
+        if (caracteristicas.isNotEmpty) 'caracteristicas': caracteristicas,
+        if (fabricante.isNotEmpty) 'fabricante': fabricante,
+        if (tiempoUsoFabricante.isNotEmpty)
+          'tiempoUsoFabricante': tiempoUsoFabricante,
+        if (tiempoUsoOperacion.isNotEmpty)
+          'tiempoUsoOperacion': tiempoUsoOperacion,
+        if (condicionesMantenimiento.isNotEmpty)
+          'condicionesMantenimiento': condicionesMantenimiento,
+        if (condicionesAlmacenamiento.isNotEmpty)
+          'condicionesAlmacenamiento': condicionesAlmacenamiento,
+        if (condicionesCambioPrematuro.isNotEmpty)
+          'condicionesCambioPrematuro': condicionesCambioPrematuro,
+        if (fotoReferencia != null && fotoReferencia!.isNotEmpty)
+          'fotoReferencia': fotoReferencia,
+        if (color != null && color!.isNotEmpty) 'color': color,
+        if (tallasDisponibles.isNotEmpty)
+          'tallaIds': tallasDisponibles.map((t) => t.tallaId).toList(),
+      };
 
-  // MÉTODO PARA ACTUALIZAR (PUT)
-  // El UpdateDTO del backend SÍ acepta "activo" para poder dar de baja.
-  Map<String, dynamic> toJsonUpdate() {
-    return {
-      'nombreEpp': nombreEpp,
-      'tipoUso': tipoUso,
-      'aprobacionesNormas': aprobacionesNormas ?? '',
-      'caracteristicas': caracteristicas,
-      'fabricante': fabricante,
-      'tiempoUsoFabricante': tiempoUsoFabricante,
-      'tiempoUsoOperacion': tiempoUsoOperacion,
-      'condicionesMantenimiento': condicionesMantenimiento,
-      'condicionesAlmacenamiento': condicionesAlmacenamiento,
-      'condicionesCambioPrematuro': condicionesCambioPrematuro,
-      'fotoReferencia': fotoReferencia,
-      'activo': activo, 
-    };
+  // PUT — igual que POST + activo
+  Map<String, dynamic> toJsonUpdate() => {
+        ...toJsonRequest(),
+        'activo': activo,
+      };
+
+  CatalogoEpp copyWith({
+    int? eppId,
+    String? nombreEpp,
+    String? caracteristicas,
+    String? fabricante,
+    String? aprobacionesNormas,
+    String? tiempoUsoFabricante,
+    String? tiempoUsoOperacion,
+    String? condicionesMantenimiento,
+    String? condicionesAlmacenamiento,
+    String? condicionesCambioPrematuro,
+    String? tipoUso,
+    bool? activo,
+    String? fotoReferencia,
+    String? color,
+    List<CatalogoTalla>? tallasDisponibles,
+    String? fichaTecnicaPath,
+  }) {
+    return CatalogoEpp(
+      eppId: eppId ?? this.eppId,
+      nombreEpp: nombreEpp ?? this.nombreEpp,
+      caracteristicas: caracteristicas ?? this.caracteristicas,
+      fabricante: fabricante ?? this.fabricante,
+      aprobacionesNormas: aprobacionesNormas ?? this.aprobacionesNormas,
+      tiempoUsoFabricante: tiempoUsoFabricante ?? this.tiempoUsoFabricante,
+      tiempoUsoOperacion: tiempoUsoOperacion ?? this.tiempoUsoOperacion,
+      condicionesMantenimiento:
+          condicionesMantenimiento ?? this.condicionesMantenimiento,
+      condicionesAlmacenamiento:
+          condicionesAlmacenamiento ?? this.condicionesAlmacenamiento,
+      condicionesCambioPrematuro:
+          condicionesCambioPrematuro ?? this.condicionesCambioPrematuro,
+      tipoUso: tipoUso ?? this.tipoUso,
+      activo: activo ?? this.activo,
+      fotoReferencia: fotoReferencia ?? this.fotoReferencia,
+      color: color ?? this.color,
+      tallasDisponibles: tallasDisponibles ?? this.tallasDisponibles,
+      fichaTecnicaPath: fichaTecnicaPath ?? this.fichaTecnicaPath,
+    );
   }
 }

@@ -1,4 +1,10 @@
+// ============================================================
+// trabajador_provider.dart  —  Sprint 4
+// CRUD completo con TrabajadorModel propio
+// ============================================================
+
 import 'package:flutter/material.dart';
+import '../../data/models/trabajador_model.dart';
 import '../../data/repositories/trabajador_repository.dart';
 
 class TrabajadorProvider extends ChangeNotifier {
@@ -7,12 +13,14 @@ class TrabajadorProvider extends ChangeNotifier {
   bool _isProcessing = false;
   String? _errorMessage;
   String? _successMessage;
+  TrabajadorModel? _ultimoCreado;
 
   TrabajadorProvider(this._repository);
 
   bool get isProcessing => _isProcessing;
   String? get errorMessage => _errorMessage;
   String? get successMessage => _successMessage;
+  TrabajadorModel? get ultimoCreado => _ultimoCreado;
 
   Future<bool> crearTrabajador({
     required String dni,
@@ -24,35 +32,37 @@ class TrabajadorProvider extends ChangeNotifier {
     String? email,
     DateTime? fechaIngreso,
   }) async {
+    _isProcessing = true;
+    _errorMessage = null;
+    _successMessage = null;
+    notifyListeners();
+
     try {
-      _isProcessing = true;
-      _errorMessage = null;
-      _successMessage = null;
-      notifyListeners();
+      final dto = TrabajadorRequestDTO(
+        dni: dni.trim(),
+        nombres: nombres.trim(),
+        apellidos: apellidos.trim(),
+        areaId: areaId,
+        cargo: cargo?.trim(),
+        telefono: telefono?.trim(),
+        email: email?.trim(),
+        fechaIngreso: fechaIngreso != null
+            ? '${fechaIngreso.year}-'
+                '${fechaIngreso.month.toString().padLeft(2, '0')}-'
+                '${fechaIngreso.day.toString().padLeft(2, '0')}'
+            : null,
+      );
 
-      final datos = {
-        'dni': dni,
-        'nombres': nombres,
-        'apellidos': apellidos,
-        'areaId': areaId,
-        if (cargo != null && cargo.isNotEmpty) 'cargo': cargo,
-        if (telefono != null && telefono.isNotEmpty) 'telefono': telefono,
-        if (email != null && email.isNotEmpty) 'email': email,
-        if (fechaIngreso != null)
-          'fechaIngreso': fechaIngreso.toIso8601String().split('T')[0],
-      };
-
-      await _repository.crearTrabajador(datos);
-
-      _successMessage = 'Trabajador registrado exitosamente';
-      _isProcessing = false;
-      notifyListeners();
+      _ultimoCreado = await _repository.crearTrabajador(dto);
+      _successMessage =
+          'Trabajador ${_ultimoCreado!.nombreCompleto} registrado';
       return true;
     } catch (e) {
-      _isProcessing = false;
-      _errorMessage = _extractErrorMessage(e.toString());
-      notifyListeners();
+      _errorMessage = _clean(e.toString());
       return false;
+    } finally {
+      _isProcessing = false;
+      notifyListeners();
     }
   }
 
@@ -62,9 +72,11 @@ class TrabajadorProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  String _extractErrorMessage(String error) {
-    String message = error.replaceAll('Exception: ', '').replaceAll('Error: ', '');
-    if (message.contains('409')) return 'Ya existe un trabajador con ese DNI';
-    return message;
+  String _clean(String e) {
+    final msg = e
+        .replaceAll('Exception: ', '')
+        .replaceAll('Error: ', '');
+    if (msg.contains('409')) return 'Ya existe un trabajador con ese DNI';
+    return msg;
   }
 }

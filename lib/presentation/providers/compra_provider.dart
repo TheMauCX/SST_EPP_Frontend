@@ -17,22 +17,26 @@ class CompraProvider extends ChangeNotifier {
     CompraRequestDTO compra, {
     List<int>? archivoBytes,
     String? archivoNombre,
+    List<int>? cotizacionBytes,
+    String? cotizacionNombre,
   }) async {
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
-      final success = await _repository.registrarCompra(
+      await _repository.registrarCompra(
         compra,
         archivoBytes: archivoBytes,
         archivoNombre: archivoNombre,
+        cotizacionBytes: cotizacionBytes,
+        cotizacionNombre: cotizacionNombre,
       );
       _isLoading = false;
       notifyListeners();
-      return success;
+      return true;
     } catch (e) {
-      _errorMessage = e.toString();
+      _errorMessage = e.toString().replaceAll('Exception: ', '');
       _isLoading = false;
       notifyListeners();
       return false;

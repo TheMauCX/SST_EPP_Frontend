@@ -23,9 +23,6 @@ class EntregaProvider extends ChangeNotifier {
 
   // "Carrito" de entrega
   final List<ItemEntregaSeleccionado> _itemsParaEntrega = [];
-  
-  List<InstanciaEppModel> _instanciasDisponibles = [];
-
 
   // Getters
   bool get isLoading => _isLoading;
@@ -36,11 +33,9 @@ class EntregaProvider extends ChangeNotifier {
   List<InventarioAreaModel> get consumiblesDisponibles =>
       _consumiblesDisponibles;
   List<InventarioAreaModel> get duraderosDisponibles =>
-      _duraderosDisponibles; 
+      _duraderosDisponibles;
 
   List<ItemEntregaSeleccionado> get itemsParaEntrega => _itemsParaEntrega;
-  
-  List<InstanciaEppModel> get instanciasDisponibles => _instanciasDisponibles;
 
 
   // --- LÓGICA DE CARGA (CORREGIDA) ---
@@ -75,22 +70,7 @@ class EntregaProvider extends ChangeNotifier {
     }
   }
 
-  // --- FUNCIÓN PARA CARGAR INSTANCIAS (para otros flujos) ---
-  Future<void> loadInstanciasDisponibles(int eppId) async {
-    try {
-      _isLoading = true;
-      _errorMessage = null;
-      _instanciasDisponibles = []; 
-      notifyListeners();
 
-      _instanciasDisponibles = await _entregaRepository.getInstanciasDisponibles(eppId);
-    } catch (e) {
-      _errorMessage = _extractErrorMessage(e.toString());
-    } finally {
-      _isLoading = false;
-      notifyListeners();
-    }
-  }
 
   // --- LÓGICA DE REGISTRO ---
 
@@ -118,7 +98,6 @@ class EntregaProvider extends ChangeNotifier {
         jefeAreaId: jefeAreaId,
         tipoEntrega: tipoEntrega,
         observaciones: observaciones,
-        firmaDigital: null, 
         items: _itemsParaEntrega.map((item) {
           // CAMBIO: Ahora usa el 'estadoNombre' guardado en el item
           // en lugar de hardcodear "NUEVO"
@@ -160,7 +139,6 @@ class EntregaProvider extends ChangeNotifier {
     _itemsParaEntrega.clear();
     _consumiblesDisponibles.clear();
     _duraderosDisponibles.clear();
-    _instanciasDisponibles.clear();
     _errorMessage = null;
     _successMessage = null;
     _isLoading = false;

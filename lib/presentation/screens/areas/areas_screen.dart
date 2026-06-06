@@ -1,10 +1,16 @@
+// ============================================================
+// areas_screen.dart  —  Sprint 4
+// Rediseñada: grid limpio con más info, barra de búsqueda,
+// badge de estado activo/inactivo, acceso rápido al detalle.
+// ============================================================
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/areas_provider.dart';
-import '../../providers/auth_provider.dart'; // Importar AuthProvider
+import '../../providers/auth_provider.dart';
 import '../../../core/constants/app_colors.dart';
-import '../../../core/utils/role_helper.dart'; // Importar RoleHelper
-import 'widgets/registrar_area_dialog.dart'; 
+import '../../../core/utils/role_helper.dart';
+import 'widgets/registrar_area_dialog.dart';
 
 class AreasScreen extends StatefulWidget {
   const AreasScreen({super.key});
@@ -14,12 +20,21 @@ class AreasScreen extends StatefulWidget {
 }
 
 class _AreasScreenState extends State<AreasScreen> {
+  final _searchCtrl = TextEditingController();
+  String _query = '';
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<AreasProvider>().cargarAreas();
     });
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
   }
 
   @override
@@ -30,297 +45,352 @@ class _AreasScreenState extends State<AreasScreen> {
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
-            onPressed: () {
-              context.read<AreasProvider>().cargarAreas();
-            },
+            tooltip: 'Recargar',
+            onPressed: () => context.read<AreasProvider>().cargarAreas(),
           ),
           const SizedBox(width: 8),
         ],
       ),
-      // ✅ NUEVO: FloatingActionButton condicional
-      floatingActionButton: Consumer<AuthProvider>(
-        builder: (context, authProvider, _) {
-          final userRole = RoleHelper.obtenerRolPrimario(authProvider.user?.roles);
-          
-          // Solo mostrar si tiene permiso de gestionar áreas (Admin según RoleHelper actualizado)
-          if (!RoleHelper.puedeGestionarAreas(userRole)) {
-            return const SizedBox.shrink();
-          }
-
-          return FloatingActionButton.extended(
-            onPressed: () {
-              showDialog(
-                context: context,
-                barrierDismissible: false,
-                builder: (context) => RegistrarAreaDialog(),
-              );
-            },
-            icon: const Icon(Icons.add_business),
-            label: const Text('Nueva Área'),
-            backgroundColor: AppColors.primary,
-          );
-        },
+      floatingActionButton: _buildFab(context),
+      body: Column(
+        children: [
+          _buildHeader(context),
+          Expanded(child: _buildBody(context)),
+        ],
       ),
-      body: Consumer<AreasProvider>(
-        builder: (context, provider, _) {
-          if (provider.isLoading) {
-            return const Center(
-              child: CircularProgressIndicator(),
-            );
-          }
+    );
+  }
 
-          if (provider.errorMessage != null) {
-            return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    Icons.error_outline,
-                    size: 64,
-                    color: Colors.grey[400],
-                  ),
-                  const SizedBox(height: 16),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 32),
-                    child: Text(
-                      provider.errorMessage!,
-                      style: TextStyle(
-                        color: Colors.grey[600],
-                        fontSize: 16,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  ElevatedButton.icon(
-                    onPressed: () => provider.cargarAreas(),
-                    icon: const Icon(Icons.refresh),
-                    label: const Text('Reintentar'),
-                  ),
-                ],
-              ),
-            );
-          }
+  Widget? _buildFab(BuildContext context) {
+    return Consumer<AuthProvider>(
+      builder: (_, auth, __) {
+        final role = RoleHelper.obtenerRolPrimario(auth.user?.roles);
+        if (!RoleHelper.puedeGestionarAreas(role)) {
+          return const SizedBox.shrink();
+        }
+        return FloatingActionButton.extended(
+          onPressed: () => showDialog(
+            context: context,
+            barrierDismissible: false,
+            builder: (_) => const RegistrarAreaDialog(),
+          ),
+          icon: const Icon(Icons.add_business),
+          label: const Text('Nueva Área'),
+          backgroundColor: AppColors.primary,
+        );
+      },
+    );
+  }
 
-          if (provider.areas.isEmpty) {
-            return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    Icons.business_outlined,
-                    size: 64,
-                    color: Colors.grey[400],
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'No hay áreas registradas',
-                    style: TextStyle(
-                      color: Colors.grey[600],
-                      fontSize: 16,
-                    ),
-                  ),
-                ],
-              ),
-            );
-          }
-
-          return Column(
+  Widget _buildHeader(BuildContext context) {
+    return Consumer<AreasProvider>(
+      builder: (_, provider, __) {
+        return Container(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            border: Border(
+                bottom: BorderSide(color: AppColors.border, width: 1)),
+          ),
+          child: Row(
             children: [
-              // Estadística de áreas
-              Container(
-                padding: const EdgeInsets.all(16),
-                color: Colors.white,
-                child: Row(
+              // Estadística rápida
+              _Stat(
+                icon: Icons.business,
+                label: 'Total',
+                value: '${provider.totalAreas}',
+                color: AppColors.primary,
+              ),
+              const SizedBox(width: 24),
+              // Búsqueda
+              Expanded(
+                child: TextField(
+                  controller: _searchCtrl,
+                  decoration: InputDecoration(
+                    hintText: 'Buscar área...',
+                    prefixIcon: const Icon(Icons.search, size: 20),
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 10),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8)),
+                    filled: true,
+                    fillColor: AppColors.background,
+                  ),
+                  onChanged: (v) => setState(() => _query = v),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildBody(BuildContext context) {
+    return Consumer<AreasProvider>(
+      builder: (_, provider, __) {
+        if (provider.isLoading) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        if (provider.errorMessage != null) {
+          return _ErrorState(
+            message: provider.errorMessage!,
+            onRetry: () => provider.cargarAreas(),
+          );
+        }
+
+        final areas = provider.areas
+            .where((a) => _query.isEmpty ||
+                a.nombreArea
+                    .toLowerCase()
+                    .contains(_query.toLowerCase()) ||
+                (a.codigoArea
+                        ?.toLowerCase()
+                        .contains(_query.toLowerCase()) ??
+                    false))
+            .toList();
+
+        if (areas.isEmpty) {
+          return const _EmptyState();
+        }
+
+        return LayoutBuilder(
+          builder: (_, constraints) {
+            final cols = constraints.maxWidth > 1200
+                ? 4
+                : constraints.maxWidth > 800
+                    ? 3
+                    : constraints.maxWidth > 600
+                        ? 2
+                        : 1;
+            return GridView.builder(
+              padding: const EdgeInsets.all(16),
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: cols,
+                crossAxisSpacing: 16,
+                mainAxisSpacing: 16,
+                childAspectRatio: 1.6,
+              ),
+              itemCount: areas.length,
+              itemBuilder: (_, i) => _AreaCard(area: areas[i]),
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+// ── Tarjeta de área ──────────────────────────────────────────
+
+class _AreaCard extends StatelessWidget {
+  final dynamic area; // AreaModel
+
+  const _AreaCard({required this.area});
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      elevation: 2,
+      shape:
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => Navigator.pushNamed(
+          context,
+          '/area-detalle',
+          arguments: area.areaId,
+        ),
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Ícono + badge estado
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(Icons.business,
+                        color: AppColors.primary, size: 24),
+                  ),
+                  const Spacer(),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: area.activo
+                          ? AppColors.success.withOpacity(0.1)
+                          : AppColors.error.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      area.activo ? 'ACTIVA' : 'INACTIVA',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                        color: area.activo
+                            ? AppColors.success
+                            : AppColors.error,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              // Nombre
+              Text(
+                area.nombreArea,
+                style: const TextStyle(
+                    fontSize: 16, fontWeight: FontWeight.bold),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              // Código
+              if (area.codigoArea != null) ...[
+                const SizedBox(height: 2),
+                Text(
+                  area.codigoArea!,
+                  style: TextStyle(
+                      fontSize: 12, color: Colors.grey[500]),
+                ),
+              ],
+              const Spacer(),
+              // Ubicación
+              if (area.ubicacion != null)
+                Row(
                   children: [
+                    Icon(Icons.location_on_outlined,
+                        size: 14, color: Colors.grey[500]),
+                    const SizedBox(width: 4),
                     Expanded(
-                      child: _StatCard(
-                        icon: Icons.business,
-                        label: 'Total de Áreas',
-                        value: '${provider.totalAreas}',
-                        color: AppColors.primary,
+                      child: Text(
+                        area.ubicacion!,
+                        style: TextStyle(
+                            fontSize: 12, color: Colors.grey[500]),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                   ],
                 ),
-              ),
-              const Divider(height: 1),
-
-              // Lista de áreas
-              Expanded(
-                child: GridView.builder(
-                  padding: const EdgeInsets.all(16),
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: MediaQuery.of(context).size.width > 1200
-                        ? 4
-                        : MediaQuery.of(context).size.width > 800
-                            ? 3
-                            : MediaQuery.of(context).size.width > 600
-                                ? 2
-                                : 1,
-                    crossAxisSpacing: 16,
-                    mainAxisSpacing: 16,
-                    childAspectRatio: 1.5,
-                  ),
-                  itemCount: provider.areas.length,
-                  itemBuilder: (context, index) {
-                    final area = provider.areas[index];
-                    return Card(
-                      elevation: 2,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+              // Responsable
+              if (area.nombreResponsable != null) ...[
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    Icon(Icons.person_outline,
+                        size: 14, color: Colors.grey[500]),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        area.nombreResponsable!,
+                        style: TextStyle(
+                            fontSize: 12, color: Colors.grey[500]),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      child: InkWell(
-                        onTap: () {
-                          Navigator.pushNamed(
-                            context,
-                            '/area-detalle',
-                            arguments: area.areaId,
-                          );
-                        },
-                        borderRadius: BorderRadius.circular(12),
-                        child: Padding(
-                          padding: const EdgeInsets.all(20),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.all(12),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.primary.withOpacity(0.1),
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    child: Icon(
-                                      Icons.business,
-                                      color: AppColors.primary,
-                                      size: 28,
-                                    ),
-                                  ),
-                                  const Spacer(),
-                                  Icon(
-                                    Icons.arrow_forward_ios,
-                                    size: 16,
-                                    color: Colors.grey[400],
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 16),
-                              Text(
-                                area.nombreArea,
-                                style: const TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              if (area.codigoArea != null) ...[
-                                const SizedBox(height: 4),
-                                Text(
-                                  area.codigoArea!,
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    color: Colors.grey[600],
-                                  ),
-                                ),
-                              ],
-                              const Spacer(),
-                              if (area.ubicacion != null) ...[
-                                Row(
-                                  children: [
-                                    Icon(
-                                      Icons.location_on_outlined,
-                                      size: 16,
-                                      color: Colors.grey[600],
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Expanded(
-                                      child: Text(
-                                        area.ubicacion!,
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: Colors.grey[600],
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  },
+                    ),
+                  ],
                 ),
-              ),
+              ],
             ],
-          );
-        },
+          ),
+        ),
       ),
     );
   }
 }
 
-class _StatCard extends StatelessWidget {
+// ── Widgets auxiliares ───────────────────────────────────────
+
+class _Stat extends StatelessWidget {
   final IconData icon;
   final String label;
   final String value;
   final Color color;
 
-  const _StatCard({
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.color,
-  });
+  const _Stat(
+      {required this.icon,
+      required this.label,
+      required this.value,
+      required this.color});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: color.withOpacity(0.3),
-          width: 1,
+    return Row(
+      children: [
+        Icon(icon, color: color, size: 20),
+        const SizedBox(width: 6),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(value,
+                style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: color)),
+            Text(label,
+                style:
+                    TextStyle(fontSize: 11, color: Colors.grey[600])),
+          ],
         ),
-      ),
-      child: Row(
+      ],
+    );
+  }
+}
+
+class _EmptyState extends StatelessWidget {
+  const _EmptyState();
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: color.withOpacity(0.2),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, color: color, size: 28),
+          Icon(Icons.business_outlined, size: 64, color: Colors.grey[400]),
+          const SizedBox(height: 16),
+          Text('No hay áreas registradas',
+              style: TextStyle(color: Colors.grey[600], fontSize: 16)),
+        ],
+      ),
+    );
+  }
+}
+
+class _ErrorState extends StatelessWidget {
+  final String message;
+  final VoidCallback onRetry;
+
+  const _ErrorState({required this.message, required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.error_outline, size: 64, color: Colors.grey[400]),
+          const SizedBox(height: 16),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 32),
+            child: Text(message,
+                style: TextStyle(color: Colors.grey[600], fontSize: 14),
+                textAlign: TextAlign.center),
           ),
-          const SizedBox(width: 16),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                value,
-                style: TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
-                  color: color,
-                ),
-              ),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 14,
-                  color: Colors.grey[600],
-                ),
-              ),
-            ],
+          const SizedBox(height: 24),
+          ElevatedButton.icon(
+            onPressed: onRetry,
+            icon: const Icon(Icons.refresh),
+            label: const Text('Reintentar'),
           ),
         ],
       ),

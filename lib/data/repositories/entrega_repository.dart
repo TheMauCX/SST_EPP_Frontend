@@ -54,24 +54,4 @@ class EntregaRepository {
     }
   }
 
-  /// Obtiene instancias (items serializados) disponibles de un EPP durable
-  /// GET /api/v1/instancias-epp/disponibles/epp/{eppId}
-  /// (Asumiremos que este endpoint existe o se creará en el backend)
-  Future<List<InstanciaEppModel>> getInstanciasDisponibles(int eppId) async {
-    try {
-      // Este es el endpoint que el frontend original intentaba llamar
-      // Si no existe, el backend debe crearlo
-      final response = await _apiService.get('/instancias-epp/disponibles/epp/$eppId');
-      final List<dynamic> data = response.data;
-      return data
-          .map((json) => InstanciaEppModel.fromJson(json))
-          .toList();
-    } catch (e) {
-      // Fallback si el endpoint no existe, aunque esto no debería pasar si la lógica es esta
-      if (e.toString().contains('404')) {
-        return [];
-      }
-      throw Exception('Error al cargar instancias: ${e.toString()}');
-    }
-  }
 }

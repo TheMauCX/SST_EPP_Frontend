@@ -1,29 +1,46 @@
-import '../../core/constants/api_constants.dart';
+// ============================================================
+// inventario_repository.dart  —  Sprint 4
+// HU-24: parámetros sort=alpha y filter=low_stock
+// ============================================================
+
 import '../models/inventario_central_model.dart';
 import '../services/api_service.dart';
 
 class InventarioRepository {
-  final ApiService _apiService = ApiService();
+  final ApiService _api;
 
-  final String _basePath = ApiConstants.inventarioCentral; 
+  InventarioRepository(this._api);
 
-  Future<List<InventarioCentral>> getInventario() async {
-    try {
-      final response = await _apiService.get(_basePath);
-      
-      // Controlamos si viene paginado ('content') o como lista directa
-      List<dynamic> data = [];
-      if (response.data is Map<String, dynamic> && response.data.containsKey('content')) {
-        data = response.data['content'];
-      } else if (response.data is List) {
-        data = response.data;
-      }
+  /// Lista el inventario central con filtros opcionales.
+  /// [sort]: 'alpha' → orden alfabético por nombre de EPP
+  /// [filter]: 'low_stock' → solo EPPs con stock ≤ mínimo
+  Future<List<InventarioCentral>> getInventario({
+    String? sort,
+    String? filter,
+  }) async {
+    final params = <String, dynamic>{
+      'page': 0,
+      'size': 100,
+      if (sort != null) 'sort': sort,
+      if (filter != null) 'filter': filter,
+    };
 
-      return data
-          .map((json) => InventarioCentral.fromJson(json as Map<String, dynamic>))
-          .toList();
-    } catch (e) {
-      throw Exception('Error al cargar el inventario: $e');
-    }
+    final response = await _api.get(
+      '/inventario-central',
+      queryParameters: params,
+    );
+
+    final data = response.data;
+    final List<dynamic> content =
+        data is Map && data.containsKey('content')
+            ? data['content'] as List
+            : data is List
+                ? data
+                : [];
+
+    return content
+        .map((j) =>
+            InventarioCentral.fromJson(j as Map<String, dynamic>))
+        .toList();
   }
 }

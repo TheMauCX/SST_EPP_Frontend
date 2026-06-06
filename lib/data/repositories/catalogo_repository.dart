@@ -1,132 +1,106 @@
+// ============================================================
+// catalogo_repository.dart  —  Sprint 4
+// HU-17: tallaIds en crear/actualizar
+// HU-19: subirFichaTecnica (multipart PDF)
+// HU-23: filtro rotacion en listar
+// ============================================================
+
 import 'dart:convert';
 import 'package:dio/dio.dart';
-import '../../core/constants/api_constants.dart';
 import '../models/catalogo_epp_model.dart';
 import '../services/api_service.dart';
 
 class CatalogoRepository {
-  final ApiService _apiService = ApiService();
-  final String _basePath = ApiConstants.catalogoEpp;
+  final ApiService _api;
 
-  Future<List<CatalogoEpp>> getCatalogo() async {
-    try {
-      final response = await _apiService.get(_basePath);
+  CatalogoRepository(this._api);
 
-      final dynamic responseData = response.data is String 
-          ? jsonDecode(response.data) 
-          : response.data;
+  /// Listar catálogo paginado con filtro opcional de rotación (HU-23)
+  /// [rotacion]: 'alta' | 'nula' | null (todos)
+  Future<List<CatalogoEpp>> getCatalogo({String? rotacion}) async {
+    final params = <String, dynamic>{
+      'page': 0,
+      'size': 100,
+      if (rotacion != null) 'rotacion': rotacion,
+    };
 
-      List<dynamic> content = [];
+    final response = await _api.get(
+      '/catalogo-epp',
+      queryParameters: params,
+    );
 
-      if (responseData is Map<String, dynamic> && responseData.containsKey('content')) {
-        content = responseData['content'];
-      } else if (responseData is List) {
-        content = responseData;
-      }
+    final data = response.data is String
+        ? jsonDecode(response.data)
+        : response.data;
 
-      return content.map((json) {
-        final itemMap = json is String ? jsonDecode(json) : json;
-        return CatalogoEpp.fromJson(itemMap as Map<String, dynamic>);
-      }).toList();
-      
-    } catch (e) {
-      throw Exception('Error al cargar el catálogo: $e');
-    }
+    final List<dynamic> content = data is Map && data.containsKey('content')
+        ? data['content'] as List
+        : data is List
+            ? data
+            : [];
+
+    return content
+        .map((j) => CatalogoEpp.fromJson(j as Map<String, dynamic>))
+        .toList();
   }
 
   Future<CatalogoEpp> getCatalogoById(int id) async {
-    try {
-      final response = await _apiService.get('$_basePath/$id');
-      final dynamic responseData = response.data is String 
-          ? jsonDecode(response.data) 
-          : response.data;
-          
-      return CatalogoEpp.fromJson(responseData as Map<String, dynamic>);
-    } catch (e) {
-      throw Exception('Error al obtener el EPP del catálogo: $e');
-    }
+    final response = await _api.get('/catalogo-epp/$id');
+    return CatalogoEpp.fromJson(response.data as Map<String, dynamic>);
   }
 
-  Future<CatalogoEpp> createEppCatalogo(
+  Future<CatalogoEpp> createEpp(
     CatalogoEpp epp, {
     List<int>? imageBytes,
     String? imageName,
   }) async {
-    try {
-      final String jsonString = jsonEncode(epp.toJsonRequest());
-      
-      final Map<String, dynamic> formDataMap = {
-        // CORRECCIÓN: El backend de Spring Boot espera exactamente "eppData"
-        'eppData': jsonString, 
-      };
-
-      if (imageBytes != null && imageName != null) {
-        formDataMap['fotoArchivo'] = MultipartFile.fromBytes(
-          imageBytes,
-          filename: imageName,
-        );
-      }
-
-      final formData = FormData.fromMap(formDataMap);
-
-      final response = await _apiService.post(
-        _basePath,
-        data: formData,
-      );
-      
-      final dynamic responseData = response.data is String 
-          ? jsonDecode(response.data) 
-          : response.data;
-          
-      return CatalogoEpp.fromJson(responseData as Map<String, dynamic>);
-    } catch (e) {
-      throw Exception('Error al crear el EPP en el catálogo: $e');
+    final jsonStr = jsonEncode(epp.toJsonRequest());
+    final map = <String, dynamic>{'eppData': jsonStr};
+    if (imageBytes != null && imageName != null) {
+      map['fotoArchivo'] = MultipartFile.fromBytes(imageBytes,
+          filename: imageName);
     }
+    final response = await _api.post(
+      '/catalogo-epp',
+      data: FormData.fromMap(map),
+    );
+    return CatalogoEpp.fromJson(response.data as Map<String, dynamic>);
   }
 
-  Future<CatalogoEpp> updateEppCatalogo(
-    int id, 
+  Future<CatalogoEpp> updateEpp(
+    int id,
     CatalogoEpp epp, {
     List<int>? imageBytes,
     String? imageName,
   }) async {
-    try {
-      final String jsonString = jsonEncode(epp.toJsonUpdate());
-      
-      final Map<String, dynamic> formDataMap = {
-        // CORRECCIÓN: El backend de Spring Boot espera exactamente "eppData"
-        'eppData': jsonString, 
-      };
-
-      if (imageBytes != null && imageName != null) {
-        formDataMap['fotoArchivo'] = MultipartFile.fromBytes(
-          imageBytes,
-          filename: imageName,
-        );
-      }
-
-      final formData = FormData.fromMap(formDataMap);
-
-      final response = await _apiService.put(
-        '$_basePath/$id',
-        data: formData,
-      );
-      
-      final dynamic responseData = response.data is String 
-          ? jsonDecode(response.data) 
-          : response.data;
-          
-      return CatalogoEpp.fromJson(responseData as Map<String, dynamic>);
-    } catch (e) {
-      throw Exception('Error al actualizar el EPP en el catálogo: $e');
+    final jsonStr = jsonEncode(epp.toJsonUpdate());
+    final map = <String, dynamic>{'eppData': jsonStr};
+    if (imageBytes != null && imageName != null) {
+      map['fotoArchivo'] = MultipartFile.fromBytes(imageBytes,
+          filename: imageName);
     }
+    final response = await _api.put(
+      '/catalogo-epp/$id',
+      data: FormData.fromMap(map),
+    );
+    return CatalogoEpp.fromJson(response.data as Map<String, dynamic>);
   }
 
-  Future<void> deleteEppCatalogo(int id) async {
-    try {
-      await _apiService.delete('$_basePath/$id');
-    } catch (e) {
-      throw Exception('Error al eliminar el EPP del catálogo: $e');
-    }
+  /// HU-19: subir PDF de ficha técnica (≤ 5 MB)
+  Future<CatalogoEpp> subirFichaTecnica(
+    int id,
+    List<int> pdfBytes,
+    String pdfName,
+  ) async {
+    final formData = FormData.fromMap({
+      'fichaTecnica': MultipartFile.fromBytes(pdfBytes, filename: pdfName),
+    });
+    final response = await _api.post(
+      '/catalogo-epp/$id/ficha-tecnica',
+      data: formData,
+    );
+    return CatalogoEpp.fromJson(response.data as Map<String, dynamic>);
   }
+
+  Future<void> deleteEpp(int id) => _api.delete('/catalogo-epp/$id');
 }
