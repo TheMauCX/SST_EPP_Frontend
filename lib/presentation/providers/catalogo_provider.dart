@@ -1,15 +1,14 @@
 // ============================================================
-// catalogo_provider.dart  —  Sprint 4
-// HU-17: tallas y color incluidos en crear/actualizar
-// HU-19: subirFichaTecnica
-// HU-23: filtro por rotación
+// catalogo_provider.dart  —  Sprint 4d
+// NUEVO: paginación real usando el endpoint Spring paginado.
+//   • paginaActual, totalPaginas, totalElementos, tamanioPagina
+//   • irAPagina(), cambiarTamanio()
 // ============================================================
 
 import 'package:flutter/material.dart';
 import '../../data/models/catalogo_epp_model.dart';
 import '../../data/repositories/catalogo_repository.dart';
 
-/// Filtro de rotación disponible para el catálogo (HU-23)
 enum FiltroRotacion { todos, alta, nula }
 
 class CatalogoProvider extends ChangeNotifier {
@@ -22,26 +21,44 @@ class CatalogoProvider extends ChangeNotifier {
   String? _successMessage;
   FiltroRotacion _filtroRotacion = FiltroRotacion.todos;
 
+  // ── Paginación ───────────────────────────────────────────
+  int _paginaActual = 0;
+  int _totalPaginas = 0;
+  int _totalElementos = 0;
+  int _tamanioPagina = 20;
+
   CatalogoProvider(this._repository) {
     cargarCatalogo();
   }
 
-  // ── Getters ──────────────────────────────────────────────
-
+  // ── Getters ───────────────────────────────────────────────
   List<CatalogoEpp> get catalogoEpps => _catalogoEpps;
   bool get isLoading => _isLoading;
   bool get isUploading => _isUploading;
   String? get errorMessage => _errorMessage;
   String? get successMessage => _successMessage;
   FiltroRotacion get filtroRotacion => _filtroRotacion;
+  int get paginaActual => _paginaActual;
+  int get totalPaginas => _totalPaginas;
+  int get totalElementos => _totalElementos;
+  int get tamanioPagina => _tamanioPagina;
 
   // ── Carga ─────────────────────────────────────────────────
 
-  Future<void> cargarCatalogo({FiltroRotacion? filtro}) async {
+  Future<void> cargarCatalogo({
+    FiltroRotacion? filtro,
+    int? pagina,
+    int? tamanio,
+  }) async {
     final f = filtro ?? _filtroRotacion;
+    final p = pagina ?? _paginaActual;
+    final t = tamanio ?? _tamanioPagina;
+
     _isLoading = true;
     _errorMessage = null;
     _filtroRotacion = f;
+    _paginaActual = p;
+    _tamanioPagina = t;
     notifyListeners();
 
     try {
@@ -50,8 +67,16 @@ class CatalogoProvider extends ChangeNotifier {
         FiltroRotacion.nula => 'nula',
         FiltroRotacion.todos => null,
       };
-      _catalogoEpps =
-          await _repository.getCatalogo(rotacion: rotacionParam);
+
+      final resultado = await _repository.getCatalogoPaginado(
+        pagina: p,
+        tamanio: t,
+        rotacion: rotacionParam,
+      );
+
+      _catalogoEpps = resultado.contenido;
+      _totalPaginas = resultado.totalPaginas;
+      _totalElementos = resultado.totalElementos;
     } catch (e) {
       _errorMessage = _clean(e.toString());
     } finally {
@@ -62,7 +87,17 @@ class CatalogoProvider extends ChangeNotifier {
 
   void cambiarFiltroRotacion(FiltroRotacion filtro) {
     if (_filtroRotacion == filtro) return;
-    cargarCatalogo(filtro: filtro);
+    cargarCatalogo(filtro: filtro, pagina: 0);
+  }
+
+  void irAPagina(int pagina) {
+    if (pagina == _paginaActual) return;
+    cargarCatalogo(pagina: pagina);
+  }
+
+  void cambiarTamanio(int tamanio) {
+    if (tamanio == _tamanioPagina) return;
+    cargarCatalogo(tamanio: tamanio, pagina: 0);
   }
 
   // ── CRUD ──────────────────────────────────────────────────
@@ -76,10 +111,10 @@ class CatalogoProvider extends ChangeNotifier {
     _errorMessage = null;
     notifyListeners();
     try {
-      final nuevo = await _repository.createEpp(epp,
+      await _repository.createEpp(epp,
           imageBytes: imageBytes, imageName: imageName);
-      _catalogoEpps.add(nuevo);
-      _successMessage = 'EPP "${nuevo.nombreEpp}" creado correctamente';
+      _successMessage = 'EPP "${epp.nombreEpp}" creado correctamente';
+      await cargarCatalogo(pagina: 0); // refrescar desde página 1
       return true;
     } catch (e) {
       _errorMessage = _clean(e.toString());
@@ -115,7 +150,6 @@ class CatalogoProvider extends ChangeNotifier {
     }
   }
 
-  /// HU-19: subir ficha técnica PDF
   Future<bool> subirFichaTecnica(
     int id,
     List<int> pdfBytes,
@@ -147,6 +181,7 @@ class CatalogoProvider extends ChangeNotifier {
     try {
       await _repository.deleteEpp(id);
       _catalogoEpps.removeWhere((e) => e.eppId == id);
+      _totalElementos = (_totalElementos - 1).clamp(0, 999999);
       _successMessage = 'EPP eliminado del catálogo';
       return true;
     } catch (e) {

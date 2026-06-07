@@ -98,11 +98,7 @@ class EntregaProvider extends ChangeNotifier {
         jefeAreaId: jefeAreaId,
         tipoEntrega: tipoEntrega,
         observaciones: observaciones,
-        items: _itemsParaEntrega.map((item) {
-          // CAMBIO: Ahora usa el 'estadoNombre' guardado en el item
-          // en lugar de hardcodear "NUEVO"
-          return item.toRequestDTO();
-        }).toList(),
+        items: _itemsParaEntrega.map((item) => item.toRequestDTO()).toList(),
       );
 
       await _entregaRepository.registrarEntrega(request);

@@ -1,3 +1,8 @@
+// ============================================================
+// areas_provider.dart  —  Sprint 4d
+// CAMBIO: crearArea ahora acepta responsableId (opcional)
+// ============================================================
+
 import 'package:flutter/material.dart';
 import '../../data/models/area_model.dart';
 import '../../data/models/trabajador_model.dart';
@@ -8,8 +13,6 @@ class AreasProvider extends ChangeNotifier {
 
   List<AreaModel> _areas = [];
   AreaModel? _areaSeleccionada;
-
-  /// Sprint 4: ahora es List<TrabajadorModel> en lugar de List<TrabajadorAreaModel>
   List<TrabajadorModel> _trabajadores = [];
   List<InventarioAreaModel> _inventarioArea = [];
 
@@ -21,12 +24,9 @@ class AreasProvider extends ChangeNotifier {
 
   AreasProvider(this._repository);
 
-  // ── Getters ────────────────────────────────────────────────────────────────
-
+  // ── Getters ───────────────────────────────────────────────
   List<AreaModel> get areas => _areas;
   AreaModel? get areaSeleccionada => _areaSeleccionada;
-
-  /// Sprint 4: tipo actualizado a TrabajadorModel
   List<TrabajadorModel> get trabajadores => _trabajadores;
   List<InventarioAreaModel> get inventarioArea => _inventarioArea;
   bool get isLoading => _isLoading;
@@ -41,14 +41,13 @@ class AreasProvider extends ChangeNotifier {
   int get eppsStockBajo =>
       _inventarioArea.where((item) => item.necesitaReposicion).length;
 
-  // ── Cargar áreas ────────────────────────────────────────────────────────────
+  // ── Cargar áreas ──────────────────────────────────────────
 
   Future<void> cargarAreas() async {
     try {
       _isLoading = true;
       _errorMessage = null;
       notifyListeners();
-
       _areas = await _repository.obtenerAreasActivas();
     } catch (e) {
       _errorMessage = _extractErrorMessage(e.toString());
@@ -58,22 +57,18 @@ class AreasProvider extends ChangeNotifier {
     }
   }
 
-  // ── Seleccionar área con detalle ────────────────────────────────────────────
+  // ── Seleccionar área ──────────────────────────────────────
 
   Future<void> seleccionarArea(int areaId) async {
     try {
       _isLoadingDetalle = true;
       _errorMessage = null;
       notifyListeners();
-
       _areaSeleccionada = await _repository.obtenerAreaPorId(areaId);
-
-      /// Sprint 4: Future.wait ahora devuelve TrabajadorModel
       final results = await Future.wait([
         _repository.obtenerTrabajadoresArea(areaId),
         _repository.obtenerInventarioArea(areaId),
       ]);
-
       _trabajadores = results[0] as List<TrabajadorModel>;
       _inventarioArea = results[1] as List<InventarioAreaModel>;
     } catch (e) {
@@ -84,7 +79,44 @@ class AreasProvider extends ChangeNotifier {
     }
   }
 
-  // ── Crear inventario de área ────────────────────────────────────────────────
+  // ── Crear área — con responsableId opcional ───────────────
+
+  Future<bool> crearArea({
+    required String nombre,
+    required String codigo,
+    required String ubicacion,
+    String? descripcion,
+    int? responsableId,           // ← NUEVO
+  }) async {
+    try {
+      _isProcessing = true;
+      _errorMessage = null;
+      _successMessage = null;
+      notifyListeners();
+
+      final areaData = <String, dynamic>{
+        'nombreArea': nombre,
+        'codigoArea': codigo,
+        'ubicacion': ubicacion,
+        if (descripcion != null && descripcion.isNotEmpty)
+          'descripcion': descripcion,
+        if (responsableId != null) 'responsableId': responsableId,
+      };
+
+      final nueva = await _repository.crearArea(areaData);
+      _areas.add(nueva);
+      _successMessage = 'Área "${nueva.nombreArea}" creada exitosamente';
+      return true;
+    } catch (e) {
+      _errorMessage = _extractErrorMessage(e.toString());
+      return false;
+    } finally {
+      _isProcessing = false;
+      notifyListeners();
+    }
+  }
+
+  // ── Crear inventario de área ──────────────────────────────
 
   Future<bool> crearInventarioArea({
     required int areaId,
@@ -124,46 +156,10 @@ class AreasProvider extends ChangeNotifier {
     }
   }
 
-  // ── Crear área ──────────────────────────────────────────────────────────────
-
-  Future<bool> crearArea({
-    required String nombre,
-    required String codigo,
-    required String ubicacion,
-    String? descripcion,
-  }) async {
-    try {
-      _isProcessing = true;
-      _errorMessage = null;
-      _successMessage = null;
-      notifyListeners();
-
-      final areaData = {
-        'nombreArea': nombre,
-        'codigoArea': codigo,
-        'ubicacion': ubicacion,
-        if (descripcion != null && descripcion.isNotEmpty)
-          'descripcion': descripcion,
-      };
-
-      final nueva = await _repository.crearArea(areaData);
-      _areas.add(nueva);
-      _successMessage = 'Área "${nueva.nombreArea}" creada exitosamente';
-      return true;
-    } catch (e) {
-      _errorMessage = _extractErrorMessage(e.toString());
-      return false;
-    } finally {
-      _isProcessing = false;
-      notifyListeners();
-    }
-  }
-
-  // ── Transferir stock ────────────────────────────────────────────────────────
-  // Sprint 4: usa TransferenciaStockDTO de area_model.dart (con tallaId)
+  // ── Transferir stock ──────────────────────────────────────
 
   Future<bool> transferirStock({
-    required int inventarioCentralId, // = eppId en el DTO
+    required int inventarioCentralId,
     required int areaId,
     required int cantidad,
     int? tallaId,
@@ -204,7 +200,7 @@ class AreasProvider extends ChangeNotifier {
     }
   }
 
-  // ── Helpers ─────────────────────────────────────────────────────────────────
+  // ── Helpers ───────────────────────────────────────────────
 
   Future<void> recargarInventario(int areaId) async {
     try {
@@ -236,16 +232,14 @@ class AreasProvider extends ChangeNotifier {
     if (msg.contains('SocketException') || msg.contains('XMLHttpRequest')) {
       return 'Error de conexión. Verifica que el servidor esté activo.';
     }
-    if (msg.contains('404')) return 'Recurso no encontrado en el servidor.';
+    if (msg.contains('404')) return 'Recurso no encontrado.';
     if (msg.contains('401') || msg.contains('Unauthorized')) {
       return 'Sesión expirada. Por favor inicia sesión nuevamente.';
     }
     if (msg.contains('403') || msg.contains('Forbidden')) {
       return 'No tienes permisos para realizar esta acción.';
     }
-    if (msg.contains('500')) {
-      return 'Error interno del servidor. Intenta nuevamente.';
-    }
+    if (msg.contains('500')) return 'Error interno del servidor.';
     return msg;
   }
 }

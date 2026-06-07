@@ -35,6 +35,17 @@ class TrabajadorRepository {
         .toList();
   }
 
+  /// Lista todos los trabajadores activos (para Autocomplete de responsable)
+  Future<List<TrabajadorModel>> listarTrabajadores() async {
+    final response = await _api.get('/trabajadores/buscar',
+        queryParameters: {'nombre': ''});
+    final List<dynamic> data = response.data as List;
+    return data
+        .map((j) =>
+            TrabajadorModel.fromJson(j as Map<String, dynamic>))
+        .toList();
+  }
+
   Future<List<TrabajadorModel>> buscarPorNombre(String nombre) async {
     final response = await _api.get('/trabajadores/buscar',
         queryParameters: {'nombre': nombre});

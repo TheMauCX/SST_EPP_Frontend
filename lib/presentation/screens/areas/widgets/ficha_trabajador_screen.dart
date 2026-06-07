@@ -7,10 +7,10 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../../core/constants/app_colors.dart';
-import '../../../data/models/reporte_model.dart';
-import '../../../data/models/trabajador_model.dart';
-import '../../providers/reporte_provider.dart';
+import '../../../../core/constants/app_colors.dart';
+import '../../../../data/models/reporte_model.dart';
+import '../../../../data/models/trabajador_model.dart';
+import '../../../providers/reporte_provider.dart';
 
 class FichaTrabajadorScreen extends StatefulWidget {
   final TrabajadorModel trabajador;

@@ -27,6 +27,10 @@ class InventarioCentral {
   final String? proveedor;
   final String? fechaVencimiento;
   
+  // Talla
+  final int? tallaId;
+  final String? tallaNombre;
+
   // Alertas
   final bool necesitaReposicion;
   final int? diasParaVencer;
@@ -51,6 +55,8 @@ class InventarioCentral {
     this.costoUnitario,
     this.proveedor,
     this.fechaVencimiento,
+    this.tallaId,
+    this.tallaNombre,
     this.necesitaReposicion = false,
     this.diasParaVencer,
   });
@@ -76,6 +82,8 @@ class InventarioCentral {
       costoUnitario: json['costoUnitario'] != null ? (json['costoUnitario'] as num).toDouble() : null,
       proveedor: json['proveedor'],
       fechaVencimiento: json['fechaVencimiento'],
+      tallaId: json['tallaId'],
+      tallaNombre: json['tallaNombre'],
       necesitaReposicion: json['necesitaReposicion'] ?? false,
       diasParaVencer: json['diasParaVencer'],
     );

@@ -11,16 +11,34 @@ class TrabajadorProvider extends ChangeNotifier {
   final TrabajadorRepository _repository;
 
   bool _isProcessing = false;
+  bool _isLoading = false;
   String? _errorMessage;
   String? _successMessage;
   TrabajadorModel? _ultimoCreado;
+  List<TrabajadorModel> _trabajadores = [];
 
   TrabajadorProvider(this._repository);
 
   bool get isProcessing => _isProcessing;
+  bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
   String? get successMessage => _successMessage;
   TrabajadorModel? get ultimoCreado => _ultimoCreado;
+  List<TrabajadorModel> get trabajadores => _trabajadores;
+
+  /// Carga la lista completa de trabajadores (para el Autocomplete)
+  Future<void> cargarTrabajadores() async {
+    _isLoading = true;
+    notifyListeners();
+    try {
+      _trabajadores = await _repository.listarTrabajadores();
+    } catch (_) {
+      // Silencioso; se mostrará la lista vacía
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
 
   Future<bool> crearTrabajador({
     required String dni,

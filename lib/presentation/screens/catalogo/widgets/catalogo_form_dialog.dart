@@ -1,34 +1,22 @@
 // ============================================================
-// catalogo_form_dialog.dart  —  Sprint 4b
-// CORRECCIÓN: La ficha técnica PDF también está disponible
-// en el formulario de CREACIÓN, pero como un segundo paso
-// automático: primero se crea el EPP, luego si hay PDF
-// seleccionado se sube usando el eppId recién creado.
-// HU-17: tallas + color  |  HU-19: ficha PDF en crear y editar
+// catalogo_form_dialog.dart  —  Sprint 4 (backend-sync)
+//
+// Cambios vs versión anterior:
+//   • Tallas cargadas en vivo desde GET /api/v1/tallas (TallaProvider)
+//   • Sección de tallas visible SOLO cuando tipoUso == DURADERO
+//   • Ficha técnica PDF disponible al CREAR (flujo 2 pasos automático)
+//     y al EDITAR (subida directa)
+//   • Campos de texto en dos columnas en desktop, una en móvil
 // ============================================================
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:file_picker/file_picker.dart';
 import '../../../../data/models/catalogo_epp_model.dart';
+import '../../../../data/models/talla_model.dart';
 import '../../../providers/catalogo_provider.dart';
+import '../../../providers/talla_provider.dart';
 import '../../../widgets/custom_text_field.dart';
-
-const _tallasEstandar = [
-  {'id': 1, 'nombre': 'XS'},
-  {'id': 2, 'nombre': 'S'},
-  {'id': 3, 'nombre': 'M'},
-  {'id': 4, 'nombre': 'L'},
-  {'id': 5, 'nombre': 'XL'},
-  {'id': 6, 'nombre': 'XXL'},
-  {'id': 7, 'nombre': '38'},
-  {'id': 8, 'nombre': '39'},
-  {'id': 9, 'nombre': '40'},
-  {'id': 10, 'nombre': '41'},
-  {'id': 11, 'nombre': '42'},
-  {'id': 12, 'nombre': '43'},
-  {'id': 13, 'nombre': 'ÚNICA'},
-];
 
 class CatalogoFormDialog extends StatefulWidget {
   final CatalogoEpp? eppToEdit;
@@ -42,6 +30,7 @@ class CatalogoFormDialog extends StatefulWidget {
 class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
   final _formKey = GlobalKey<FormState>();
 
+  // Controladores de texto
   late TextEditingController _nombreCtrl;
   late TextEditingController _caracteristicasCtrl;
   late TextEditingController _fabricanteCtrl;
@@ -53,43 +42,68 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
   late TextEditingController _cambioCtrl;
   late TextEditingController _colorCtrl;
 
+  // Estado del formulario
   String _tipoUso = 'DURADERO';
   bool _activo = true;
   bool _isSaving = false;
 
+  // Tallas seleccionadas (IDs de la BD)
   final Set<int> _tallasSeleccionadas = {};
+
+  // Archivos
   PlatformFile? _imagenSeleccionada;
-  PlatformFile? _pdfSeleccionado; // HU-19: disponible también al crear
+  PlatformFile? _pdfSeleccionado;
 
   @override
   void initState() {
     super.initState();
     final e = widget.eppToEdit;
+
     _nombreCtrl = TextEditingController(text: e?.nombreEpp ?? '');
-    _caracteristicasCtrl = TextEditingController(text: e?.caracteristicas ?? '');
+    _caracteristicasCtrl =
+        TextEditingController(text: e?.caracteristicas ?? '');
     _fabricanteCtrl = TextEditingController(text: e?.fabricante ?? '');
     _normasCtrl = TextEditingController(text: e?.aprobacionesNormas ?? '');
-    _usoFabCtrl = TextEditingController(text: e?.tiempoUsoFabricante ?? '');
-    _usoOpCtrl = TextEditingController(text: e?.tiempoUsoOperacion ?? '');
-    _mantCtrl = TextEditingController(text: e?.condicionesMantenimiento ?? '');
-    _almCtrl = TextEditingController(text: e?.condicionesAlmacenamiento ?? '');
-    _cambioCtrl = TextEditingController(text: e?.condicionesCambioPrematuro ?? '');
+    _usoFabCtrl =
+        TextEditingController(text: e?.tiempoUsoFabricante ?? '');
+    _usoOpCtrl =
+        TextEditingController(text: e?.tiempoUsoOperacion ?? '');
+    _mantCtrl = TextEditingController(
+        text: e?.condicionesMantenimiento ?? '');
+    _almCtrl = TextEditingController(
+        text: e?.condicionesAlmacenamiento ?? '');
+    _cambioCtrl = TextEditingController(
+        text: e?.condicionesCambioPrematuro ?? '');
     _colorCtrl = TextEditingController(text: e?.color ?? '');
+
     _tipoUso = e?.tipoUso ?? 'DURADERO';
     _activo = e?.activo ?? true;
+
+    // Pre-seleccionar tallas existentes del EPP
     if (e != null) {
-      _tallasSeleccionadas.addAll(e.tallasDisponibles.map((t) => t.tallaId));
+      _tallasSeleccionadas
+          .addAll(e.tallasDisponibles.map((t) => t.tallaId));
     }
+
+    // Cargar tallas desde la BD
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<TallaProvider>().cargarTallas();
+    });
   }
 
   @override
   void dispose() {
     for (final c in [
       _nombreCtrl, _caracteristicasCtrl, _fabricanteCtrl, _normasCtrl,
-      _usoFabCtrl, _usoOpCtrl, _mantCtrl, _almCtrl, _cambioCtrl, _colorCtrl,
-    ]) { c.dispose(); }
+      _usoFabCtrl, _usoOpCtrl, _mantCtrl, _almCtrl, _cambioCtrl,
+      _colorCtrl,
+    ]) {
+      c.dispose();
+    }
     super.dispose();
   }
+
+  // ── Selección de archivos ─────────────────────────────────────────────
 
   Future<void> _seleccionarImagen() async {
     final r = await FilePicker.pickFiles(type: FileType.image, withData: true);
@@ -120,15 +134,22 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
     ));
   }
 
-  List<CatalogoTalla> get _tallasParaDto => _tallasSeleccionadas.map((id) {
-    final m = _tallasEstandar.firstWhere((t) => t['id'] == id,
-        orElse: () => {'id': id, 'nombre': '$id'});
-    return CatalogoTalla(tallaId: m['id'] as int, nombre: m['nombre'] as String);
-  }).toList();
+  // ── Submit ────────────────────────────────────────────────────────────
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _isSaving = true);
+
+    // Solo incluir tallaIds cuando el tipo es DURADERO
+    final tallaIds = _tipoUso == 'DURADERO' ? _tallasSeleccionadas : <int>{};
+
+    final tallas = tallaIds.map((id) {
+      // Buscamos el nombre de la talla para el modelo local
+      final tallaProvider = context.read<TallaProvider>();
+      final t = tallaProvider.tallas.firstWhere((t) => t.tallaId == id,
+          orElse: () => TallaModel(tallaId: id, nombre: '$id'));
+      return CatalogoTalla(tallaId: t.tallaId, nombre: t.nombre);
+    }).toList();
 
     final eppData = CatalogoEpp(
       eppId: widget.eppToEdit?.eppId,
@@ -145,7 +166,7 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
       activo: _activo,
       fotoReferencia: widget.eppToEdit?.fotoReferencia,
       color: _colorCtrl.text.trim().isEmpty ? null : _colorCtrl.text.trim(),
-      tallasDisponibles: _tallasParaDto,
+      tallasDisponibles: tallas,
     );
 
     final provider = context.read<CatalogoProvider>();
@@ -157,7 +178,7 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
       ok = await provider.crearEpp(eppData,
           imageBytes: _imagenSeleccionada?.bytes,
           imageName: _imagenSeleccionada?.name);
-      // Obtener el eppId del recién creado para subir el PDF
+      // Obtener el eppId del EPP recién creado
       if (ok && provider.catalogoEpps.isNotEmpty) {
         eppIdResultante = provider.catalogoEpps.last.eppId;
       }
@@ -176,8 +197,10 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
         _pdfSeleccionado!.name,
       );
       if (!pdfOk && mounted) {
-        _snack('EPP guardado, pero el PDF no pudo subirse: ${provider.errorMessage}',
-            error: true);
+        _snack(
+          'EPP guardado, pero el PDF no se pudo subir: ${provider.errorMessage}',
+          error: true,
+        );
       }
     }
 
@@ -191,50 +214,28 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
     }
   }
 
+  // ── Build ─────────────────────────────────────────────────────────────
+
   @override
   Widget build(BuildContext context) {
     final isEdit = widget.eppToEdit != null;
-    final screenWidth = MediaQuery.of(context).size.width;
-    final isMobile = screenWidth < 600;
+    final isMobile = MediaQuery.of(context).size.width < 600;
 
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       insetPadding: EdgeInsets.symmetric(
         horizontal: isMobile ? 12 : 40,
-        vertical: isMobile ? 20 : 40,
+        vertical: isMobile ? 16 : 40,
       ),
       child: Container(
-        constraints: const BoxConstraints(maxWidth: 680),
+        constraints: const BoxConstraints(maxWidth: 700),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // ── Header fijo ──────────────────────────────────────
-            Container(
-              padding: const EdgeInsets.fromLTRB(24, 20, 16, 16),
-              decoration: BoxDecoration(
-                border: Border(bottom: BorderSide(color: Colors.grey.shade200)),
-              ),
-              child: Row(
-                children: [
-                  Icon(isEdit ? Icons.edit_outlined : Icons.add_box_outlined,
-                      color: Colors.blue[700]),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      isEdit ? 'Editar Ficha EPP' : 'Nuevo EPP en Catálogo',
-                      style: const TextStyle(
-                          fontSize: 18, fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close),
-                    onPressed: _isSaving ? null : () => Navigator.pop(context),
-                  ),
-                ],
-              ),
-            ),
+            // ── Header ────────────────────────────────────────────────
+            _Header(isEdit: isEdit, onClose: _isSaving ? null : () => Navigator.pop(context)),
 
-            // ── Contenido scrollable ─────────────────────────────
+            // ── Cuerpo scrollable ─────────────────────────────────────
             Flexible(
               child: SingleChildScrollView(
                 padding: EdgeInsets.all(isMobile ? 16 : 24),
@@ -243,17 +244,22 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Imagen + datos básicos en fila si hay espacio
+                      // Imagen + campos básicos
                       isMobile
-                          ? Column(children: [
-                              _ImagePicker(
-                                sel: _imagenSeleccionada,
-                                url: widget.eppToEdit?.fotoReferencia,
-                                onTap: _seleccionarImagen,
-                              ),
-                              const SizedBox(height: 16),
-                              _camposBasicos(),
-                            ])
+                          ? Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Center(
+                                  child: _ImagePicker(
+                                    sel: _imagenSeleccionada,
+                                    url: widget.eppToEdit?.fotoReferencia,
+                                    onTap: _seleccionarImagen,
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                                _camposBasicos(),
+                              ],
+                            )
                           : Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
@@ -269,65 +275,49 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
 
                       const SizedBox(height: 16),
 
-                      // Color y tallas en fila
-                      isMobile
-                          ? Column(children: [
-                              CustomTextField(
-                                controller: _colorCtrl,
-                                label: 'Color (opcional)',
-                                hint: 'Ej: Naranja fluorescente',
-                                prefixIcon: const Icon(Icons.palette_outlined),
-                              ),
-                              const SizedBox(height: 12),
-                              _TallasSelector(
-                                seleccionadas: _tallasSeleccionadas,
-                                onChange: (id, sel) => setState(() =>
-                                    sel ? _tallasSeleccionadas.add(id)
-                                        : _tallasSeleccionadas.remove(id)),
-                              ),
-                            ])
-                          : Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                SizedBox(
-                                  width: 220,
-                                  child: CustomTextField(
-                                    controller: _colorCtrl,
-                                    label: 'Color (opcional)',
-                                    hint: 'Ej: Naranja fluorescente',
-                                    prefixIcon: const Icon(Icons.palette_outlined),
-                                  ),
-                                ),
-                                const SizedBox(width: 16),
-                                Expanded(
-                                  child: _TallasSelector(
-                                    seleccionadas: _tallasSeleccionadas,
-                                    onChange: (id, sel) => setState(() =>
-                                        sel ? _tallasSeleccionadas.add(id)
-                                            : _tallasSeleccionadas.remove(id)),
-                                  ),
-                                ),
-                              ],
-                            ),
+                      // Color (siempre visible)
+                      CustomTextField(
+                        controller: _colorCtrl,
+                        label: 'Color (opcional)',
+                        hint: 'Ej: Naranja fluorescente',
+                        prefixIcon: const Icon(Icons.palette_outlined),
+                      ),
+                      const SizedBox(height: 12),
+
+                      // Tallas — SOLO para DURADERO, con animación de visibilidad
+                      AnimatedSize(
+                        duration: const Duration(milliseconds: 250),
+                        curve: Curves.easeInOut,
+                        child: _tipoUso == 'DURADERO'
+                            ? _TallasSection(
+                                tallasSeleccionadas: _tallasSeleccionadas,
+                                onToggle: (id, sel) => setState(() => sel
+                                    ? _tallasSeleccionadas.add(id)
+                                    : _tallasSeleccionadas.remove(id)),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
 
                       const SizedBox(height: 12),
                       const Divider(),
-                      const SizedBox(height: 4),
-                      const Text('Especificaciones técnicas',
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Text(
+                          'Ficha técnica',
                           style: TextStyle(
-                              fontWeight: FontWeight.w600, fontSize: 13,
-                              color: Colors.grey)),
-                      const SizedBox(height: 12),
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                            color: Colors.grey[700],
+                          ),
+                        ),
+                      ),
 
-                      // Campos técnicos
+                      // Campos técnicos en dos columnas (desktop) / uno (móvil)
                       ..._camposTecnicos(isMobile),
-
                       const SizedBox(height: 12),
-                      const Divider(),
-                      const SizedBox(height: 4),
 
-                      // Ficha técnica PDF — disponible SIEMPRE (crear y editar)
-                      _FichaTecnicaPickerSection(
+                      // Ficha técnica PDF
+                      _FichaTecnicaSection(
                         pdfSeleccionado: _pdfSeleccionado,
                         fichaExistente: widget.eppToEdit?.fichaTecnicaPath,
                         isEdit: isEdit,
@@ -335,7 +325,7 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
                         onQuitar: () => setState(() => _pdfSeleccionado = null),
                       ),
 
-                      // Switch activo solo en edición
+                      // Switch activo (solo en edición)
                       if (isEdit) ...[
                         const SizedBox(height: 8),
                         SwitchListTile(
@@ -354,34 +344,12 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
               ),
             ),
 
-            // ── Acciones fijas ───────────────────────────────────
-            Container(
-              padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
-              decoration: BoxDecoration(
-                border: Border(top: BorderSide(color: Colors.grey.shade200)),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  TextButton(
-                    onPressed: _isSaving ? null : () => Navigator.pop(context),
-                    child: const Text('Cancelar'),
-                  ),
-                  const SizedBox(width: 12),
-                  FilledButton.icon(
-                    onPressed: _isSaving ? null : _submit,
-                    icon: _isSaving
-                        ? const SizedBox(
-                            width: 16, height: 16,
-                            child: CircularProgressIndicator(
-                                strokeWidth: 2, color: Colors.white))
-                        : Icon(isEdit ? Icons.save : Icons.add),
-                    label: Text(_isSaving
-                        ? 'Guardando…'
-                        : isEdit ? 'Actualizar' : 'Crear EPP'),
-                  ),
-                ],
-              ),
+            // ── Acciones ──────────────────────────────────────────────
+            _Footer(
+              isEdit: isEdit,
+              isSaving: _isSaving,
+              onCancel: () => Navigator.pop(context),
+              onSubmit: _submit,
             ),
           ],
         ),
@@ -389,30 +357,44 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
     );
   }
 
+  // ── Helpers de campos ─────────────────────────────────────────────────
+
   Widget _camposBasicos() {
     return Column(
       children: [
         CustomTextField(
           controller: _nombreCtrl,
           label: 'Nombre del EPP *',
-          validator: (v) => (v == null || v.isEmpty) ? 'Requerido' : null,
+          validator: (v) =>
+              (v == null || v.isEmpty) ? 'Campo requerido' : null,
         ),
         const SizedBox(height: 10),
         DropdownButtonFormField<String>(
           value: _tipoUso,
           decoration: const InputDecoration(
-              labelText: 'Tipo de Uso *', border: OutlineInputBorder()),
+            labelText: 'Tipo de Uso *',
+            border: OutlineInputBorder(),
+          ),
           items: const [
-            DropdownMenuItem(value: 'DURADERO', child: Text('DURADERO')),
-            DropdownMenuItem(value: 'CONSUMIBLE', child: Text('CONSUMIBLE')),
+            DropdownMenuItem(
+                value: 'DURADERO', child: Text('DURADERO')),
+            DropdownMenuItem(
+                value: 'CONSUMIBLE', child: Text('CONSUMIBLE')),
           ],
-          onChanged: (v) => setState(() => _tipoUso = v!),
+          onChanged: (v) => setState(() {
+            _tipoUso = v!;
+            // Al cambiar a CONSUMIBLE, limpiamos las tallas
+            if (_tipoUso == 'CONSUMIBLE') {
+              _tallasSeleccionadas.clear();
+            }
+          }),
         ),
         const SizedBox(height: 10),
         CustomTextField(
           controller: _fabricanteCtrl,
           label: 'Fabricante *',
-          validator: (v) => (v == null || v.isEmpty) ? 'Requerido' : null,
+          validator: (v) =>
+              (v == null || v.isEmpty) ? 'Campo requerido' : null,
         ),
         const SizedBox(height: 10),
         CustomTextField(
@@ -424,40 +406,42 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
   }
 
   List<Widget> _camposTecnicos(bool isMobile) {
-    final pairs = [
-      [_caracteristicasCtrl, 'Características *', true],
-      [_usoFabCtrl, 'Vida útil fabricante *', true],
-      [_usoOpCtrl, 'Vida útil operación *', true],
-      [_mantCtrl, 'Condiciones de mantenimiento *', true],
-      [_almCtrl, 'Condiciones de almacenamiento *', true],
-      [_cambioCtrl, 'Condiciones cambio prematuro *', true],
+    final campos = [
+      (_caracteristicasCtrl, 'Características *', true),
+      (_usoFabCtrl, 'Vida útil (fabricante) *', true),
+      (_usoOpCtrl, 'Vida útil (operación) *', true),
+      (_mantCtrl, 'Condiciones de mantenimiento *', true),
+      (_almCtrl, 'Condiciones de almacenamiento *', true),
+      (_cambioCtrl, 'Condiciones cambio prematuro *', true),
     ];
 
     if (isMobile) {
-      return pairs.map((p) => Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: CustomTextField(
-          controller: p[0] as TextEditingController,
-          label: p[1] as String,
-          validator: (p[2] as bool)
-              ? (v) => (v == null || v.isEmpty) ? 'Requerido' : null
-              : null,
-        ),
-      )).toList();
+      return campos
+          .map((c) => Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: CustomTextField(
+                  controller: c.$1,
+                  label: c.$2,
+                  validator: c.$3
+                      ? (v) => (v == null || v.isEmpty) ? 'Requerido' : null
+                      : null,
+                ),
+              ))
+          .toList();
     }
 
-    // Desktop: dos columnas
+    // Desktop: 2 columnas
     final widgets = <Widget>[];
-    for (var i = 0; i < pairs.length; i += 2) {
-      final right = i + 1 < pairs.length ? pairs[i + 1] : null;
+    for (var i = 0; i < campos.length; i += 2) {
+      final right = i + 1 < campos.length ? campos[i + 1] : null;
       widgets.add(Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
             child: CustomTextField(
-              controller: pairs[i][0] as TextEditingController,
-              label: pairs[i][1] as String,
-              validator: (pairs[i][2] as bool)
+              controller: campos[i].$1,
+              label: campos[i].$2,
+              validator: campos[i].$3
                   ? (v) => (v == null || v.isEmpty) ? 'Requerido' : null
                   : null,
             ),
@@ -466,9 +450,9 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
             const SizedBox(width: 12),
             Expanded(
               child: CustomTextField(
-                controller: right[0] as TextEditingController,
-                label: right[1] as String,
-                validator: (right[2] as bool)
+                controller: right.$1,
+                label: right.$2,
+                validator: right.$3
                     ? (v) => (v == null || v.isEmpty) ? 'Requerido' : null
                     : null,
               ),
@@ -482,37 +466,138 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
   }
 }
 
-// ── Selector de imagen ──────────────────────────────────────
+// ── Subwidgets extraídos ──────────────────────────────────────────────────
+
+class _Header extends StatelessWidget {
+  final bool isEdit;
+  final VoidCallback? onClose;
+
+  const _Header({required this.isEdit, required this.onClose});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(24, 20, 16, 16),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: Colors.grey.shade200)),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            isEdit ? Icons.edit_outlined : Icons.add_box_outlined,
+            color: Colors.blue[700],
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              isEdit ? 'Editar Ficha EPP' : 'Nuevo EPP en Catálogo',
+              style: const TextStyle(
+                  fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.close),
+            onPressed: onClose,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Footer extends StatelessWidget {
+  final bool isEdit;
+  final bool isSaving;
+  final VoidCallback onCancel;
+  final VoidCallback onSubmit;
+
+  const _Footer({
+    required this.isEdit,
+    required this.isSaving,
+    required this.onCancel,
+    required this.onSubmit,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: Colors.grey.shade200)),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          TextButton(
+            onPressed: isSaving ? null : onCancel,
+            child: const Text('Cancelar'),
+          ),
+          const SizedBox(width: 12),
+          FilledButton.icon(
+            onPressed: isSaving ? null : onSubmit,
+            icon: isSaving
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                        strokeWidth: 2, color: Colors.white),
+                  )
+                : Icon(isEdit ? Icons.save : Icons.add),
+            label: Text(isSaving
+                ? 'Guardando…'
+                : isEdit
+                    ? 'Actualizar'
+                    : 'Crear EPP'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ── Selector de imagen ────────────────────────────────────────────────────
 
 class _ImagePicker extends StatelessWidget {
   final PlatformFile? sel;
   final String? url;
   final VoidCallback onTap;
 
-  const _ImagePicker({required this.sel, required this.url, required this.onTap});
+  const _ImagePicker(
+      {required this.sel, required this.url, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
+    Widget content;
+
+    if (sel != null) {
+      content = ClipRRect(
+        borderRadius: BorderRadius.circular(11),
+        child: Image.memory(sel!.bytes!, fit: BoxFit.cover),
+      );
+    } else if (url != null && url!.isNotEmpty) {
+      content = ClipRRect(
+        borderRadius: BorderRadius.circular(11),
+        child: Image.network(
+          url!,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => const _ImgPlaceholder(),
+        ),
+      );
+    } else {
+      content = const _ImgPlaceholder();
+    }
+
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        width: 110, height: 110,
+        width: 110,
+        height: 110,
         decoration: BoxDecoration(
           color: Colors.grey[100],
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: Colors.grey.shade300, width: 1.5),
         ),
-        child: sel != null
-            ? ClipRRect(
-                borderRadius: BorderRadius.circular(11),
-                child: Image.memory(sel!.bytes!, fit: BoxFit.cover))
-            : (url != null && url!.isNotEmpty
-                ? ClipRRect(
-                    borderRadius: BorderRadius.circular(11),
-                    child: Image.network(url!, fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) =>
-                            const _ImgPlaceholder()))
-                : const _ImgPlaceholder()),
+        child: content,
       ),
     );
   }
@@ -523,68 +608,155 @@ class _ImgPlaceholder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => const Column(
-    mainAxisAlignment: MainAxisAlignment.center,
-    children: [
-      Icon(Icons.add_a_photo, color: Colors.grey, size: 28),
-      SizedBox(height: 6),
-      Text('Foto', style: TextStyle(color: Colors.grey, fontSize: 11)),
-    ],
-  );
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.add_a_photo, color: Colors.grey, size: 28),
+          SizedBox(height: 6),
+          Text('Foto', style: TextStyle(color: Colors.grey, fontSize: 11)),
+        ],
+      );
 }
 
-// ── Selector de tallas ──────────────────────────────────────
+// ── Selector de tallas desde BD ──────────────────────────────────────────
 
-class _TallasSelector extends StatelessWidget {
-  final Set<int> seleccionadas;
-  final void Function(int id, bool sel) onChange;
+class _TallasSection extends StatelessWidget {
+  final Set<int> tallasSeleccionadas;
+  final void Function(int id, bool sel) onToggle;
 
-  const _TallasSelector({required this.seleccionadas, required this.onChange});
+  const _TallasSection(
+      {required this.tallasSeleccionadas, required this.onToggle});
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('Tallas disponibles',
-            style: Theme.of(context).textTheme.bodyMedium
-                ?.copyWith(fontWeight: FontWeight.w500)),
-        const SizedBox(height: 2),
-        Text('Deja vacío si no aplica',
-            style: TextStyle(fontSize: 11, color: Colors.grey[500])),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 6, runSpacing: 6,
-          children: _tallasEstandar.map((t) {
-            final id = t['id'] as int;
-            final nombre = t['nombre'] as String;
-            final sel = seleccionadas.contains(id);
-            return FilterChip(
-              label: Text(nombre,
-                  style: TextStyle(fontSize: 12,
-                      fontWeight: sel ? FontWeight.bold : FontWeight.normal)),
-              selected: sel,
-              onSelected: (v) => onChange(id, v),
-              selectedColor: Colors.blue.withOpacity(0.15),
-              checkmarkColor: Colors.blue,
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-            );
-          }).toList(),
-        ),
-      ],
+    return Consumer<TallaProvider>(
+      builder: (_, provider, __) {
+        if (provider.isLoading) {
+          return const Padding(
+            padding: EdgeInsets.symmetric(vertical: 8),
+            child: Row(
+              children: [
+                SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2)),
+                SizedBox(width: 10),
+                Text('Cargando tallas…',
+                    style: TextStyle(color: Colors.grey)),
+              ],
+            ),
+          );
+        }
+
+        if (provider.errorMessage != null) {
+          return Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: Colors.red.withOpacity(0.05),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: Colors.red.withOpacity(0.3)),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.error_outline,
+                    color: Colors.red, size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'No se pudieron cargar las tallas: ${provider.errorMessage}',
+                    style: const TextStyle(
+                        color: Colors.red, fontSize: 12),
+                  ),
+                ),
+                TextButton(
+                  onPressed: provider.recargar,
+                  child: const Text('Reintentar',
+                      style: TextStyle(fontSize: 12)),
+                ),
+              ],
+            ),
+          );
+        }
+
+        if (provider.tallas.isEmpty) {
+          return Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: Colors.grey[50],
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: Colors.grey.shade200),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.info_outline,
+                    size: 16, color: Colors.grey[500]),
+                const SizedBox(width: 8),
+                const Text(
+                  'No hay tallas configuradas en el sistema.',
+                  style: TextStyle(color: Colors.grey, fontSize: 12),
+                ),
+              ],
+            ),
+          );
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text(
+                  'Tallas disponibles',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w500),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  '(deja vacío si el EPP no maneja tallas)',
+                  style: TextStyle(fontSize: 11, color: Colors.grey[500]),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 7,
+              runSpacing: 7,
+              children: provider.tallas.map((talla) {
+                final sel = tallasSeleccionadas.contains(talla.tallaId);
+                return FilterChip(
+                  label: Text(
+                    talla.nombre,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: sel ? FontWeight.bold : FontWeight.normal,
+                    ),
+                  ),
+                  selected: sel,
+                  onSelected: (v) => onToggle(talla.tallaId, v),
+                  selectedColor: Colors.blue.withOpacity(0.15),
+                  checkmarkColor: Colors.blue,
+                  tooltip: talla.descripcion,
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 4),
+          ],
+        );
+      },
     );
   }
 }
 
-// ── Sección ficha técnica PDF (crear Y editar) ──────────────
+// ── Sección ficha técnica PDF ─────────────────────────────────────────────
 
-class _FichaTecnicaPickerSection extends StatelessWidget {
+class _FichaTecnicaSection extends StatelessWidget {
   final PlatformFile? pdfSeleccionado;
   final String? fichaExistente;
   final bool isEdit;
   final VoidCallback onSeleccionar;
   final VoidCallback onQuitar;
 
-  const _FichaTecnicaPickerSection({
+  const _FichaTecnicaSection({
     required this.pdfSeleccionado,
     required this.fichaExistente,
     required this.isEdit,
@@ -594,7 +766,9 @@ class _FichaTecnicaPickerSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tieneFichaExistente = fichaExistente != null && fichaExistente!.isNotEmpty;
+    final tienePdfNuevo = pdfSeleccionado != null;
+    final tienePdfExistente =
+        fichaExistente != null && fichaExistente!.isNotEmpty;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -603,91 +777,49 @@ class _FichaTecnicaPickerSection extends StatelessWidget {
           children: [
             const Icon(Icons.picture_as_pdf, size: 16, color: Colors.blueGrey),
             const SizedBox(width: 6),
-            Text('Ficha técnica PDF',
-                style: const TextStyle(
-                    fontWeight: FontWeight.w600, fontSize: 13)),
+            const Text('Ficha técnica PDF',
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
             const SizedBox(width: 6),
-            Text('(opcional · máx. 5 MB)',
+            Text('(solo .pdf · máx. 5 MB)',
                 style: TextStyle(fontSize: 11, color: Colors.grey[500])),
             if (!isEdit) ...[
               const SizedBox(width: 4),
               Tooltip(
-                message: 'El PDF se subirá automáticamente\ntras crear el EPP',
-                child: Icon(Icons.info_outline, size: 14, color: Colors.grey[400]),
+                message:
+                    'El PDF se subirá automáticamente\ntras crear el EPP',
+                child: Icon(Icons.info_outline,
+                    size: 14, color: Colors.grey[400]),
               ),
             ],
           ],
         ),
         const SizedBox(height: 8),
 
-        if (pdfSeleccionado != null)
-          // PDF ya seleccionado
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: Colors.green.withOpacity(0.06),
-              border: Border.all(color: Colors.green.withOpacity(0.4)),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.check_circle_outline,
-                    color: Colors.green, size: 18),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    pdfSeleccionado!.name,
-                    style: const TextStyle(fontSize: 12, color: Colors.green),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                TextButton(
-                  onPressed: onQuitar,
-                  style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      foregroundColor: Colors.red),
-                  child: const Text('Quitar', style: TextStyle(fontSize: 12)),
-                ),
-              ],
-            ),
+        // Estado del archivo
+        if (tienePdfNuevo)
+          _PdfTile(
+            label: pdfSeleccionado!.name,
+            estado: _PdfEstado.listo,
+            onAccion: onQuitar,
+            labelAccion: 'Quitar',
           )
-        else if (tieneFichaExistente)
-          // Ficha ya existe en el servidor
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: Colors.blue.withOpacity(0.05),
-              border: Border.all(color: Colors.blue.withOpacity(0.3)),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.picture_as_pdf, color: Colors.blue[700], size: 18),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text('Ficha cargada · reemplazar con nuevo PDF',
-                      style: TextStyle(fontSize: 12, color: Colors.blue[700])),
-                ),
-                TextButton(
-                  onPressed: onSeleccionar,
-                  style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 8)),
-                  child: const Text('Reemplazar', style: TextStyle(fontSize: 12)),
-                ),
-              ],
-            ),
+        else if (tienePdfExistente)
+          _PdfTile(
+            label: 'Ficha cargada — toca para reemplazar',
+            estado: _PdfEstado.existente,
+            onAccion: onSeleccionar,
+            labelAccion: 'Reemplazar',
           )
         else
-          // Sin ficha
           InkWell(
             onTap: onSeleccionar,
             borderRadius: BorderRadius.circular(8),
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
               decoration: BoxDecoration(
                 color: Colors.grey[50],
-                border: Border.all(color: Colors.grey.shade300,
-                    style: BorderStyle.solid),
+                border: Border.all(color: Colors.grey.shade300),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Row(
@@ -695,12 +827,70 @@ class _FichaTecnicaPickerSection extends StatelessWidget {
                   Icon(Icons.upload_file, color: Colors.grey[400], size: 20),
                   const SizedBox(width: 10),
                   Text('Seleccionar archivo PDF…',
-                      style: TextStyle(fontSize: 13, color: Colors.grey[500])),
+                      style:
+                          TextStyle(fontSize: 13, color: Colors.grey[500])),
                 ],
               ),
             ),
           ),
       ],
+    );
+  }
+}
+
+enum _PdfEstado { listo, existente }
+
+class _PdfTile extends StatelessWidget {
+  final String label;
+  final _PdfEstado estado;
+  final VoidCallback onAccion;
+  final String labelAccion;
+
+  const _PdfTile({
+    required this.label,
+    required this.estado,
+    required this.onAccion,
+    required this.labelAccion,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isListo = estado == _PdfEstado.listo;
+    final color = isListo ? Colors.green : Colors.blue;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.05),
+        border: Border.all(color: color.withOpacity(0.4)),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            isListo ? Icons.check_circle_outline : Icons.picture_as_pdf,
+            color: color,
+            size: 18,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(fontSize: 12, color: color),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          TextButton(
+            onPressed: onAccion,
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              foregroundColor: isListo ? Colors.red : color,
+            ),
+            child: Text(labelAccion,
+                style: const TextStyle(fontSize: 12)),
+          ),
+        ],
+      ),
     );
   }
 }
