@@ -1,8 +1,8 @@
 // ============================================================
-// entrega_model.dart  —  Sprint 4
-// Limpieza MVP: se elimina InstanciaEppModel, firmaDigital
-// y cualquier referencia al seguimiento individualizado.
-// El MVP registra la salida del EPP, no rastrea el objeto.
+// entrega_model.dart  —  Sprint 4e
+// CAMBIO: EntregaEppRequestDTO ya NO incluye jefeAreaId.
+// El backend lo obtiene del token JWT (Principal).
+// El área se deriva del área del trabajador receptor.
 // ============================================================
 
 import 'catalogo_epp_model.dart';
@@ -33,16 +33,16 @@ class ItemEntregaRequestDTO {
 }
 
 /// DTO completo de solicitud de entrega
+/// Sprint 4e: se elimina jefeAreaId — el backend lo resuelve
+/// desde el token JWT del usuario autenticado.
 class EntregaEppRequestDTO {
   final int trabajadorId;
-  final int jefeAreaId;
   final String tipoEntrega; // PRIMERA_ENTREGA | REPOSICION | EMERGENCIA
   final String? observaciones;
   final List<ItemEntregaRequestDTO> items;
 
   const EntregaEppRequestDTO({
     required this.trabajadorId,
-    required this.jefeAreaId,
     required this.tipoEntrega,
     this.observaciones,
     required this.items,
@@ -50,7 +50,6 @@ class EntregaEppRequestDTO {
 
   Map<String, dynamic> toJson() => {
         'trabajadorId': trabajadorId,
-        'jefeAreaId': jefeAreaId,
         'tipoEntrega': tipoEntrega,
         if (observaciones != null && observaciones!.isNotEmpty)
           'observaciones': observaciones,

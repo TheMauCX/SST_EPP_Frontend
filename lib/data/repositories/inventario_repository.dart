@@ -1,9 +1,11 @@
 // ============================================================
-// inventario_repository.dart  —  Sprint 4d
-// NUEVO: getInventarioPaginado → PaginaResultado<InventarioCentral>
+// inventario_repository.dart  —  Sprint 4e
+// NUEVO: getInventarioAgrupado → List<InventarioAgrupadoModel>
+//        usa GET /api/v1/inventario-central/agrupado
 // ============================================================
 
 import 'dart:convert';
+import '../models/inventario_agrupado_model.dart';
 import '../models/inventario_central_model.dart';
 import '../services/api_service.dart';
 import 'catalogo_repository.dart'; // re-usa PaginaResultado
@@ -13,9 +15,28 @@ class InventarioRepository {
 
   InventarioRepository(this._api);
 
-  // ── Paginado ─────────────────────────────────────────────
+  // ── Vista agrupada (principal en Sprint 4e) ──────────────
 
-  /// GET /api/v1/inventario-central?page=N&size=M&sort=alpha&filter=low_stock
+  /// GET /api/v1/inventario-central/agrupado
+  /// Devuelve una lista donde cada elemento agrupa registros
+  /// con el mismo (epp, proveedor, lote), listando cada talla
+  /// con su cantidad y costo unitario.
+  Future<List<InventarioAgrupadoModel>> getInventarioAgrupado() async {
+    final response = await _api.get('/inventario-central/agrupado');
+    final data = response.data is String
+        ? jsonDecode(response.data)
+        : response.data;
+
+    final List<dynamic> list = data is List ? data : [];
+    return list
+        .map((j) =>
+            InventarioAgrupadoModel.fromJson(j as Map<String, dynamic>))
+        .toList();
+  }
+
+  // ── Paginado (se mantiene para compatibilidad) ────────────
+
+  /// GET /api/v1/inventario-central?page=N&size=M
   Future<PaginaResultado<InventarioCentral>> getInventarioPaginado({
     int pagina = 0,
     int tamanio = 20,
@@ -37,9 +58,12 @@ class InventarioRepository {
 
     final List<dynamic> content = data['content'] as List? ?? [];
     final int totalPaginas = (data['totalPages'] as num?)?.toInt() ?? 1;
-    final int totalElementos = (data['totalElements'] as num?)?.toInt() ?? 0;
-    final int paginaActual = (data['number'] as num?)?.toInt() ?? pagina;
-    final int tamanioPagina = (data['size'] as num?)?.toInt() ?? tamanio;
+    final int totalElementos =
+        (data['totalElements'] as num?)?.toInt() ?? 0;
+    final int paginaActual =
+        (data['number'] as num?)?.toInt() ?? pagina;
+    final int tamanioPagina =
+        (data['size'] as num?)?.toInt() ?? tamanio;
 
     return PaginaResultado(
       contenido: content
@@ -58,8 +82,8 @@ class InventarioRepository {
     String? sort,
     String? filter,
   }) async {
-    final r =
-        await getInventarioPaginado(tamanio: 200, sort: sort, filter: filter);
+    final r = await getInventarioPaginado(
+        tamanio: 200, sort: sort, filter: filter);
     return r.contenido;
   }
 }

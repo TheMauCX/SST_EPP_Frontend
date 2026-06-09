@@ -1,9 +1,11 @@
 // ============================================================
-// inventario_provider.dart  —  Sprint 4d
-// NUEVO: paginación real (paginaActual, totalPaginas, etc.)
+// inventario_provider.dart  —  Sprint 4e
+// La pantalla principal usa la vista AGRUPADA.
+// Se mantiene el paginado solo para ActualizarInventarioScreen.
 // ============================================================
 
 import 'package:flutter/material.dart';
+import '../../data/models/inventario_agrupado_model.dart';
 import '../../data/models/inventario_central_model.dart';
 import '../../data/repositories/inventario_repository.dart';
 
@@ -13,13 +15,18 @@ enum FilterInventario { todos, stockBajo }
 class InventarioProvider extends ChangeNotifier {
   final InventarioRepository _repository;
 
+  // ── Vista agrupada (principal) ───────────────────────────
+  List<InventarioAgrupadoModel> _agrupado = [];
+  bool _isLoadingAgrupado = false;
+  String? _errorAgrupado;
+
+  // ── Paginado (para compatibilidad con ActualizarInventario)
   List<InventarioCentral> _inventario = [];
   bool _isLoading = false;
   String? _errorMessage;
   SortInventario _sort = SortInventario.defecto;
   FilterInventario _filter = FilterInventario.todos;
 
-  // ── Paginación ───────────────────────────────────────────
   int _paginaActual = 0;
   int _totalPaginas = 0;
   int _totalElementos = 0;
@@ -27,7 +34,22 @@ class InventarioProvider extends ChangeNotifier {
 
   InventarioProvider(this._repository);
 
-  // ── Getters ──────────────────────────────────────────────
+  // ── Getters agrupado ─────────────────────────────────────
+  List<InventarioAgrupadoModel> get agrupado => _agrupado;
+  bool get isLoadingAgrupado => _isLoadingAgrupado;
+  String? get errorAgrupado => _errorAgrupado;
+
+  int get totalTipos => _agrupado.length;
+  int get totalUnidades =>
+      _agrupado.fold(0, (s, m) => s + m.totalCantidad);
+  int get alertasStockBajo =>
+      _agrupado.where((m) => m.necesitaReposicion).length;
+  double get valorTotal => _agrupado.fold(0.0, (s, m) {
+        final costo = m.costoPromedio ?? 0.0;
+        return s + costo * m.totalCantidad;
+      });
+
+  // ── Getters paginado ─────────────────────────────────────
   List<InventarioCentral> get inventario => _inventario;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
@@ -38,7 +60,24 @@ class InventarioProvider extends ChangeNotifier {
   int get totalElementos => _totalElementos;
   int get tamanioPagina => _tamanioPagina;
 
-  // ── Carga ─────────────────────────────────────────────────
+  // ── Carga agrupada ───────────────────────────────────────
+
+  Future<void> cargarAgrupado() async {
+    _isLoadingAgrupado = true;
+    _errorAgrupado = null;
+    notifyListeners();
+
+    try {
+      _agrupado = await _repository.getInventarioAgrupado();
+    } catch (e) {
+      _errorAgrupado = e.toString().replaceAll('Exception: ', '');
+    } finally {
+      _isLoadingAgrupado = false;
+      notifyListeners();
+    }
+  }
+
+  // ── Carga paginada ───────────────────────────────────────
 
   Future<void> cargarInventario({
     SortInventario? sort,

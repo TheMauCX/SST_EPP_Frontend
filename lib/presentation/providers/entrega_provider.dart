@@ -1,7 +1,13 @@
+// ============================================================
+// entrega_provider.dart  —  Sprint 4e
+// CAMBIO: registrarEntrega ya NO recibe jefeAreaId.
+// El backend obtiene el supervisor del token JWT.
+// ============================================================
+
 import 'package:flutter/foundation.dart';
 import '../../data/models/catalogo_epp_model.dart';
 import '../../data/models/entrega_model.dart';
-import '../../data/models/area_model.dart'; // Importar InventarioAreaModel
+import '../../data/models/area_model.dart';
 import '../../data/repositories/entrega_repository.dart';
 import '../../data/repositories/areas_repository.dart';
 
@@ -19,7 +25,7 @@ class EntregaProvider extends ChangeNotifier {
 
   // Datos para la entrega
   List<InventarioAreaModel> _consumiblesDisponibles = [];
-  List<InventarioAreaModel> _duraderosDisponibles = []; 
+  List<InventarioAreaModel> _duraderosDisponibles = [];
 
   // "Carrito" de entrega
   final List<ItemEntregaSeleccionado> _itemsParaEntrega = [];
@@ -34,11 +40,9 @@ class EntregaProvider extends ChangeNotifier {
       _consumiblesDisponibles;
   List<InventarioAreaModel> get duraderosDisponibles =>
       _duraderosDisponibles;
-
   List<ItemEntregaSeleccionado> get itemsParaEntrega => _itemsParaEntrega;
 
-
-  // --- LÓGICA DE CARGA (CORREGIDA) ---
+  // ── Carga del catálogo del área ───────────────────────────
 
   Future<void> loadCatalogosParaEntrega(int areaId) async {
     _isLoading = true;
@@ -49,34 +53,31 @@ class EntregaProvider extends ChangeNotifier {
       final inventarioCompleto =
           await _areasRepository.obtenerInventarioArea(areaId);
 
-      // CAMBIO: Filtramos por 'estadoPermiteUso' en lugar de 'NUEVO'
       final inventarioUtilizable = inventarioCompleto
-          .where((item) => item.estadoPermiteUso == true && item.cantidadActual > 0) 
+          .where((item) =>
+              item.estadoPermiteUso == true && item.cantidadActual > 0)
           .toList();
-      
+
       _consumiblesDisponibles = inventarioUtilizable
           .where((item) => item.tipoUso == TipoUso.CONSUMIBLE)
           .toList();
       _duraderosDisponibles = inventarioUtilizable
           .where((item) => item.tipoUso == TipoUso.DURADERO)
-          .toList(); 
-
-      _isLoading = false;
-      notifyListeners();
+          .toList();
     } catch (e) {
-      _isLoading = false;
       _errorMessage = _extractErrorMessage(e.toString());
+    } finally {
+      _isLoading = false;
       notifyListeners();
     }
   }
 
-
-
-  // --- LÓGICA DE REGISTRO ---
+  // ── Registro de entrega ───────────────────────────────────
+  // Sprint 4e: ya no se pasa jefeAreaId; el backend
+  // lo obtiene del token JWT del usuario autenticado.
 
   Future<bool> registrarEntrega({
     required int trabajadorId,
-    required int jefeAreaId,
     required String tipoEntrega,
     required String observaciones,
   }) async {
@@ -95,20 +96,18 @@ class EntregaProvider extends ChangeNotifier {
     try {
       final request = EntregaEppRequestDTO(
         trabajadorId: trabajadorId,
-        jefeAreaId: jefeAreaId,
         tipoEntrega: tipoEntrega,
         observaciones: observaciones,
         items: _itemsParaEntrega.map((item) => item.toRequestDTO()).toList(),
       );
 
       await _entregaRepository.registrarEntrega(request);
-      
+
       _successMessage = 'Entrega registrada exitosamente';
       _isSubmitting = false;
-      limpiarEntrega(); 
+      limpiarEntrega();
       notifyListeners();
       return true;
-
     } catch (e) {
       _errorMessage = _extractErrorMessage(e.toString());
       _isSubmitting = false;
@@ -117,7 +116,7 @@ class EntregaProvider extends ChangeNotifier {
     }
   }
 
-  // --- LÓGICA DEL CARRITO ---
+  // ── Carrito ───────────────────────────────────────────────
 
   void agregarItem(ItemEntregaSeleccionado item) {
     _itemsParaEntrega.add(item);
@@ -141,7 +140,8 @@ class EntregaProvider extends ChangeNotifier {
     _isSubmitting = false;
   }
 
-  // --- Helpers ---
+  // ── Helpers ───────────────────────────────────────────────
+
   String _extractErrorMessage(String error) {
     if (error.contains('BusinessException:')) {
       return error.split('BusinessException:')[1].trim();

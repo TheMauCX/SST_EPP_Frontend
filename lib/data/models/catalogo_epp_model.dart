@@ -1,6 +1,6 @@
 // ============================================================
-// catalogo_epp_model.dart  —  Sprint 4
-// Añade: color, tallaIds/tallasDisponibles, fichaTecnicaPath
+// catalogo_epp_model.dart  —  Sprint 4e
+// NUEVO: cantidadMinima, cantidadMaxima (movidos desde inventario)
 // HU-17 (tallas y color)  |  HU-19 (ficha técnica PDF)
 // ============================================================
 
@@ -69,6 +69,10 @@ class CatalogoEpp {
   // Sprint 4 — HU-19
   final String? fichaTecnicaPath;
 
+  // Sprint 4e — umbrales de stock (antes en inventario, ahora en catálogo)
+  final int? cantidadMinima;
+  final int? cantidadMaxima;
+
   const CatalogoEpp({
     this.eppId,
     required this.nombreEpp,
@@ -88,6 +92,8 @@ class CatalogoEpp {
     this.color,
     this.tallasDisponibles = const [],
     this.fichaTecnicaPath,
+    this.cantidadMinima,
+    this.cantidadMaxima,
   });
 
   bool get tieneTallas => tallasDisponibles.isNotEmpty;
@@ -116,6 +122,8 @@ class CatalogoEpp {
           .map((t) => CatalogoTalla.fromJson(t as Map<String, dynamic>))
           .toList(),
       fichaTecnicaPath: json['fichaTecnicaPath'],
+      cantidadMinima: json['cantidadMinima'],
+      cantidadMaxima: json['cantidadMaxima'],
     );
   }
 
@@ -142,6 +150,9 @@ class CatalogoEpp {
         if (color != null && color!.isNotEmpty) 'color': color,
         if (tallasDisponibles.isNotEmpty)
           'tallaIds': tallasDisponibles.map((t) => t.tallaId).toList(),
+        // Umbrales de stock — Sprint 4e
+        if (cantidadMinima != null) 'cantidadMinima': cantidadMinima,
+        if (cantidadMaxima != null) 'cantidadMaxima': cantidadMaxima,
       };
 
   // PUT — igual que POST + activo
@@ -167,6 +178,8 @@ class CatalogoEpp {
     String? color,
     List<CatalogoTalla>? tallasDisponibles,
     String? fichaTecnicaPath,
+    int? cantidadMinima,
+    int? cantidadMaxima,
   }) {
     return CatalogoEpp(
       eppId: eppId ?? this.eppId,
@@ -188,6 +201,8 @@ class CatalogoEpp {
       color: color ?? this.color,
       tallasDisponibles: tallasDisponibles ?? this.tallasDisponibles,
       fichaTecnicaPath: fichaTecnicaPath ?? this.fichaTecnicaPath,
+      cantidadMinima: cantidadMinima ?? this.cantidadMinima,
+      cantidadMaxima: cantidadMaxima ?? this.cantidadMaxima,
     );
   }
 }
