@@ -1,17 +1,22 @@
 // ============================================================
-// ficha_trabajador_screen.dart  —  Sprint 4e (fix)
-// Usa la estructura real del backend:
-//   FichaTrabajadorResponse.entregas → List<EntregaFichaItem>
-//   EntregaFichaItem.items           → List<ItemFichaDTO>
+// ficha_trabajador_screen.dart  —  Sprint 5 (PDF viewer)
+//
+// CAMBIOS:
+//   • Botón "Ver PDF" abre el documento inline via PdfViewerDialog.
+//   • Botón "Descargar PDF" sigue abriendo en nueva pestaña.
+//   • Se usa dart:html solo para la descarga.
 // ============================================================
 
-import 'package:flutter/foundation.dart';
+// ignore: avoid_web_libraries_in_flutter
+import 'dart:html' as html;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../data/models/reporte_model.dart';
 import '../../../../data/models/trabajador_model.dart';
 import '../../../providers/reporte_provider.dart';
+import '../../../widgets/pdf_viewer_dialog.dart';
 
 class FichaTrabajadorScreen extends StatefulWidget {
   final TrabajadorModel trabajador;
@@ -34,17 +39,22 @@ class _FichaTrabajadorScreenState extends State<FichaTrabajadorScreen> {
     });
   }
 
-  Future<void> _descargarPdf() async {
-    final url =
-        'http://localhost:8081/api/v1/reportes/trabajadores/${widget.trabajador.trabajadorId}/ficha/pdf';
-    if (kIsWeb) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('Descargando PDF: $url'),
-        backgroundColor: AppColors.info,
-        behavior: SnackBarBehavior.floating,
-      ));
-    }
+  String get _pdfUrl =>
+      'http://localhost:8081/api/v1/reportes/trabajadores/'
+      '${widget.trabajador.trabajadorId}/ficha/pdf';
+
+  /// Abre el PDF en el visor integrado (iframe del browser).
+  void _verPdf() {
+    PdfViewerDialog.show(
+      context,
+      url: _pdfUrl,
+      title: 'Ficha — ${widget.trabajador.nombreCompleto}',
+    );
+  }
+
+  /// Descarga el PDF abriendo en nueva pestaña.
+  void _descargarPdf() {
+    html.window.open(_pdfUrl, '_blank');
   }
 
   @override
@@ -58,12 +68,20 @@ class _FichaTrabajadorScreenState extends State<FichaTrabajadorScreen> {
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
+            tooltip: 'Recargar',
             onPressed: () => context
                 .read<ReporteProvider>()
                 .cargarFichaTrabajador(widget.trabajador.trabajadorId),
           ),
+          // Ver PDF en visor integrado
           IconButton(
-            icon: const Icon(Icons.picture_as_pdf),
+            icon: const Icon(Icons.visibility_outlined),
+            tooltip: 'Ver PDF',
+            onPressed: _verPdf,
+          ),
+          // Descargar PDF (abre en nueva pestaña / descarga)
+          IconButton(
+            icon: const Icon(Icons.download_outlined),
             tooltip: 'Descargar PDF',
             onPressed: _descargarPdf,
           ),
@@ -86,7 +104,7 @@ class _FichaTrabajadorScreenState extends State<FichaTrabajadorScreen> {
           if (ficha == null) {
             return const Center(child: Text('Sin datos disponibles'));
           }
-          return _FichaBody(ficha: ficha);
+          return _FichaBody(ficha: ficha, pdfUrl: _pdfUrl);
         },
       ),
     );
@@ -97,20 +115,29 @@ class _FichaTrabajadorScreenState extends State<FichaTrabajadorScreen> {
 
 class _FichaBody extends StatelessWidget {
   final FichaTrabajadorResponse ficha;
+  final String pdfUrl;
 
-  const _FichaBody({required this.ficha});
+  const _FichaBody({required this.ficha, required this.pdfUrl});
 
   @override
   Widget build(BuildContext context) {
     return CustomScrollView(
       slivers: [
-        // Header trabajador
         SliverToBoxAdapter(child: _HeaderCard(ficha: ficha)),
-
-        // Totales rápidos
         SliverToBoxAdapter(child: _TotalesRow(ficha: ficha)),
 
-        // Título sección entregas
+        // Acceso rápido al PDF dentro del cuerpo
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: PdfViewerButton(
+              url: pdfUrl,
+              title: 'Ficha — ${ficha.nombreCompleto}',
+              label: 'Ver ficha técnica en PDF',
+            ),
+          ),
+        ),
+
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
@@ -136,7 +163,6 @@ class _FichaBody extends StatelessWidget {
           ),
         ),
 
-        // Lista de entregas
         if (ficha.entregas.isEmpty)
           const SliverFillRemaining(
               child: Center(child: _EmptyHistorial()))
@@ -159,7 +185,6 @@ class _FichaBody extends StatelessWidget {
 
 class _HeaderCard extends StatelessWidget {
   final FichaTrabajadorResponse ficha;
-
   const _HeaderCard({required this.ficha});
 
   @override
@@ -229,11 +254,10 @@ class _HeaderCard extends StatelessWidget {
   }
 }
 
-// ── Totales rápidos ───────────────────────────────────────────
+// ── Totales ───────────────────────────────────────────────────
 
 class _TotalesRow extends StatelessWidget {
   final FichaTrabajadorResponse ficha;
-
   const _TotalesRow({required this.ficha});
 
   @override
@@ -242,32 +266,23 @@ class _TotalesRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Row(
         children: [
-          Expanded(
-            child: _KpiChip(
+          Expanded(child: _KpiChip(
               icon: Icons.local_shipping_outlined,
               label: 'Entregas',
               value: '${ficha.totalEntregas}',
-              color: AppColors.info,
-            ),
-          ),
+              color: AppColors.info)),
           const SizedBox(width: 12),
-          Expanded(
-            child: _KpiChip(
+          Expanded(child: _KpiChip(
               icon: Icons.inventory_2_outlined,
               label: 'Ítems entregados',
               value: '${ficha.totalItemsEntregados}',
-              color: AppColors.success,
-            ),
-          ),
+              color: AppColors.success)),
           const SizedBox(width: 12),
-          Expanded(
-            child: _KpiChip(
+          Expanded(child: _KpiChip(
               icon: Icons.monetization_on_outlined,
               label: 'Gasto total',
               value: 'S/. ${ficha.totalGastado.toStringAsFixed(2)}',
-              color: AppColors.primary,
-            ),
-          ),
+              color: AppColors.primary)),
         ],
       ),
     );
@@ -279,13 +294,8 @@ class _KpiChip extends StatelessWidget {
   final String label;
   final String value;
   final Color color;
-
-  const _KpiChip({
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.color,
-  });
+  const _KpiChip({required this.icon, required this.label,
+      required this.value, required this.color});
 
   @override
   Widget build(BuildContext context) {
@@ -296,30 +306,23 @@ class _KpiChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: color.withOpacity(0.25)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: color, size: 18),
-          const SizedBox(height: 6),
-          Text(value,
-              style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                  color: color)),
-          Text(label,
-              style:
-                  TextStyle(fontSize: 10, color: Colors.grey[600])),
-        ],
-      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Icon(icon, color: color, size: 18),
+        const SizedBox(height: 6),
+        Text(value,
+            style: TextStyle(
+                fontSize: 15, fontWeight: FontWeight.bold, color: color)),
+        Text(label,
+            style: TextStyle(fontSize: 10, color: Colors.grey[600])),
+      ]),
     );
   }
 }
 
-// ── Tarjeta de una entrega ────────────────────────────────────
+// ── Tarjeta de entrega ────────────────────────────────────────
 
 class _EntregaCard extends StatefulWidget {
   final EntregaFichaItem entrega;
-
   const _EntregaCard({required this.entrega});
 
   @override
@@ -331,40 +334,32 @@ class _EntregaCardState extends State<_EntregaCard> {
 
   Color get _tipoColor {
     switch (widget.entrega.tipoEntrega) {
-      case 'PRIMERA_ENTREGA':
-        return AppColors.info;
-      case 'REPOSICION':
-        return AppColors.warning;
-      case 'EMERGENCIA':
-        return AppColors.error;
-      default:
-        return AppColors.disabled;
+      case 'PRIMERA_ENTREGA': return AppColors.info;
+      case 'REPOSICION': return AppColors.warning;
+      case 'EMERGENCIA': return AppColors.error;
+      default: return AppColors.disabled;
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final entrega = widget.entrega;
-
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(10),
-        side: BorderSide(
-            color: _tipoColor.withOpacity(0.25), width: 1),
+        side: BorderSide(color: _tipoColor.withOpacity(0.25), width: 1),
       ),
       child: Column(
         children: [
-          // Cabecera de la entrega (siempre visible)
           InkWell(
             onTap: () => setState(() => _expandida = !_expandida),
-            borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(10)),
+            borderRadius:
+                const BorderRadius.vertical(top: Radius.circular(10)),
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Row(
                 children: [
-                  // Badge tipo
                   Container(
                     padding: const EdgeInsets.symmetric(
                         horizontal: 8, vertical: 4),
@@ -372,36 +367,27 @@ class _EntregaCardState extends State<_EntregaCard> {
                       color: _tipoColor.withOpacity(0.1),
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: Text(
-                      entrega.tipoLabel,
-                      style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: _tipoColor),
-                    ),
+                    child: Text(entrega.tipoLabel,
+                        style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: _tipoColor)),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          entrega.fechaFormateada,
-                          style: const TextStyle(
-                              fontWeight: FontWeight.w600,
-                              fontSize: 14),
-                        ),
+                        Text(entrega.fechaFormateada,
+                            style: const TextStyle(
+                                fontWeight: FontWeight.w600, fontSize: 14)),
                         if (entrega.entregadoPor != null)
-                          Text(
-                            'Por: ${entrega.entregadoPor}',
-                            style: TextStyle(
-                                fontSize: 12,
-                                color: Colors.grey[600]),
-                          ),
+                          Text('Por: ${entrega.entregadoPor}',
+                              style: TextStyle(
+                                  fontSize: 12, color: Colors.grey[600])),
                       ],
                     ),
                   ),
-                  // Cantidad de ítems
                   Container(
                     padding: const EdgeInsets.symmetric(
                         horizontal: 8, vertical: 3),
@@ -411,8 +397,8 @@ class _EntregaCardState extends State<_EntregaCard> {
                     ),
                     child: Text(
                       '${entrega.items.length} ítem${entrega.items.length != 1 ? "s" : ""}',
-                      style: TextStyle(
-                          fontSize: 11, color: Colors.grey[600]),
+                      style:
+                          TextStyle(fontSize: 11, color: Colors.grey[600]),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -426,13 +412,10 @@ class _EntregaCardState extends State<_EntregaCard> {
               ),
             ),
           ),
-
-          // Observaciones (si existen, siempre visibles)
           if (entrega.observaciones != null &&
               entrega.observaciones!.isNotEmpty)
             Padding(
-              padding:
-                  const EdgeInsets.fromLTRB(14, 0, 14, 10),
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
               child: Container(
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(
@@ -442,28 +425,22 @@ class _EntregaCardState extends State<_EntregaCard> {
                   borderRadius: BorderRadius.circular(6),
                   border: Border.all(color: Colors.grey.shade200),
                 ),
-                child: Text(
-                  'Obs: ${entrega.observaciones}',
-                  style: TextStyle(
-                      fontSize: 12, color: Colors.grey[600]),
-                ),
+                child: Text('Obs: ${entrega.observaciones}',
+                    style: TextStyle(
+                        fontSize: 12, color: Colors.grey[600])),
               ),
             ),
-
-          // Ítems expandibles
           AnimatedSize(
             duration: const Duration(milliseconds: 200),
             curve: Curves.easeInOut,
             child: _expandida
                 ? Padding(
-                    padding:
-                        const EdgeInsets.fromLTRB(14, 0, 14, 14),
+                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
                     child: Column(
                       children: [
                         const Divider(height: 1),
                         const SizedBox(height: 10),
-                        ...entrega.items
-                            .map((item) => _ItemFila(item: item)),
+                        ...entrega.items.map((i) => _ItemFila(item: i)),
                       ],
                     ),
                   )
@@ -475,11 +452,8 @@ class _EntregaCardState extends State<_EntregaCard> {
   }
 }
 
-// ── Fila de un ítem dentro de una entrega ─────────────────────
-
 class _ItemFila extends StatelessWidget {
   final ItemFichaDTO item;
-
   const _ItemFila({required this.item});
 
   @override
@@ -489,47 +463,35 @@ class _ItemFila extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Ícono
           Container(
-            width: 34,
-            height: 34,
+            width: 34, height: 34,
             decoration: BoxDecoration(
               color: AppColors.primary.withOpacity(0.08),
               borderRadius: BorderRadius.circular(8),
             ),
-            child: const Icon(Icons.security,
-                size: 18, color: AppColors.primary),
+            child: const Icon(Icons.security, size: 18, color: AppColors.primary),
           ),
           const SizedBox(width: 10),
-
-          // Info del EPP
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  item.nombreEpp,
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w600, fontSize: 13),
-                ),
+                Text(item.nombreEpp,
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w600, fontSize: 13)),
                 const SizedBox(height: 3),
                 Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
+                  spacing: 8, runSpacing: 4,
                   children: [
-                    // Talla (si existe)
                     if (item.talla != null)
                       _Chip('Talla ${item.talla}', Colors.indigo),
-                    _Chip('Cant: ${item.cantidad}',
-                        Colors.blueGrey),
+                    _Chip('Cant: ${item.cantidad}', Colors.blueGrey),
                     _Chip(item.motivo, Colors.grey),
                   ],
                 ),
               ],
             ),
           ),
-
-          // Costo / subtotal
           if (item.costoUnitario != null)
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
@@ -541,11 +503,8 @@ class _ItemFila extends StatelessWidget {
                       fontSize: 13,
                       color: AppColors.primary),
                 ),
-                Text(
-                  'S/. ${item.costoUnitario!.toStringAsFixed(2)} c/u',
-                  style: TextStyle(
-                      fontSize: 10, color: Colors.grey[500]),
-                ),
+                Text('S/. ${item.costoUnitario!.toStringAsFixed(2)} c/u',
+                    style: TextStyle(fontSize: 10, color: Colors.grey[500])),
               ],
             ),
         ],
@@ -557,42 +516,32 @@ class _ItemFila extends StatelessWidget {
 class _Chip extends StatelessWidget {
   final String label;
   final Color color;
-
   const _Chip(this.label, this.color);
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding:
-          const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
       decoration: BoxDecoration(
         color: color.withOpacity(0.08),
         borderRadius: BorderRadius.circular(5),
         border: Border.all(color: color.withOpacity(0.3)),
       ),
-      child: Text(
-        label,
-        style: TextStyle(
-            fontSize: 10,
-            fontWeight: FontWeight.w600,
-            color: color),
-      ),
+      child: Text(label,
+          style: TextStyle(
+              fontSize: 10, fontWeight: FontWeight.w600, color: color)),
     );
   }
 }
 
-// ── Estados auxiliares ────────────────────────────────────────
-
 class _EmptyHistorial extends StatelessWidget {
   const _EmptyHistorial();
-
   @override
   Widget build(BuildContext context) {
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Icon(Icons.history_toggle_off,
-            size: 64, color: Colors.grey[400]),
+        Icon(Icons.history_toggle_off, size: 64, color: Colors.grey[400]),
         const SizedBox(height: 16),
         Text('Este trabajador no tiene entregas registradas',
             style: TextStyle(fontSize: 15, color: Colors.grey[600])),
@@ -604,7 +553,6 @@ class _EmptyHistorial extends StatelessWidget {
 class _ErrorState extends StatelessWidget {
   final String message;
   final VoidCallback onRetry;
-
   const _ErrorState({required this.message, required this.onRetry});
 
   @override
@@ -613,14 +561,12 @@ class _ErrorState extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.error_outline,
-              size: 64, color: Colors.grey[400]),
+          Icon(Icons.error_outline, size: 64, color: Colors.grey[400]),
           const SizedBox(height: 16),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 32),
             child: Text(message,
-                style: TextStyle(
-                    color: Colors.grey[600], fontSize: 14),
+                style: TextStyle(color: Colors.grey[600], fontSize: 14),
                 textAlign: TextAlign.center),
           ),
           const SizedBox(height: 24),

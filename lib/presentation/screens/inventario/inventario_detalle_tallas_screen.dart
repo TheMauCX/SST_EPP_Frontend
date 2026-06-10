@@ -1,13 +1,18 @@
 // ============================================================
-// inventario_detalle_tallas_screen.dart  —  Sprint 4e
-// Pantalla de detalle de un lote del inventario central,
-// mostrando la lista de tallas con cantidad y costo unitario.
-// Se accede pulsando "Ver detalle" en la tarjeta agrupada.
+// inventario_detalle_tallas_screen.dart  —  Sprint 5 (docs v2)
+//
+// CAMBIO: sección "Documentos del lote" carga en tiempo real
+// las URLs de factura y cotización desde:
+//   GET /api/v1/compras/documentos?nroFactura={item.lote}
+// y usa PdfViewerButton para visualizarlos inline.
 // ============================================================
 
 import 'package:flutter/material.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../data/models/inventario_agrupado_model.dart';
+import '../../../data/models/compra_documentos_model.dart';
+import '../../../data/services/api_service.dart';
+import '../../widgets/pdf_viewer_dialog.dart';
 
 class InventarioDetalleTallasScreen extends StatelessWidget {
   final InventarioAgrupadoModel item;
@@ -29,17 +34,23 @@ class InventarioDetalleTallasScreen extends StatelessWidget {
       ),
       body: CustomScrollView(
         slivers: [
-          // ── Cabecera del EPP ────────────────────────────────
+          // ── Cabecera del EPP ─────────────────────────────
           SliverToBoxAdapter(
             child: _EppHeader(item: item, tipoColor: tipoColor),
           ),
 
-          // ── KPIs ────────────────────────────────────────────
+          // ── KPIs ─────────────────────────────────────────
           SliverToBoxAdapter(
             child: _KpiRow(item: item),
           ),
 
-          // ── Título sección tallas ────────────────────────────
+          // ── Documentos del lote (carga async) ────────────
+          if (item.lote != null && item.lote!.isNotEmpty)
+            SliverToBoxAdapter(
+              child: _DocumentosLote(lote: item.lote!),
+            ),
+
+          // ── Título sección tallas ─────────────────────────
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
@@ -60,7 +71,7 @@ class InventarioDetalleTallasScreen extends StatelessWidget {
             ),
           ),
 
-          // ── Lista de tallas ──────────────────────────────────
+          // ── Lista de tallas ──────────────────────────────
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
             sliver: item.detallesPorTalla.isEmpty
@@ -78,6 +89,223 @@ class InventarioDetalleTallasScreen extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+// ── Sección documentos del lote (async) ──────────────────────
+
+class _DocumentosLote extends StatefulWidget {
+  final String lote;
+
+  const _DocumentosLote({required this.lote});
+
+  @override
+  State<_DocumentosLote> createState() => _DocumentosLoteState();
+}
+
+class _DocumentosLoteState extends State<_DocumentosLote> {
+  final _api = ApiService();
+  CompraDocumentosModel? _docs;
+  bool _loading = true;
+  bool _noEncontrado = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _cargar();
+  }
+
+  Future<void> _cargar() async {
+    try {
+      final response = await _api.get(
+        '/compras/documentos',
+        queryParameters: {'nroFactura': widget.lote},
+      );
+      if (!mounted) return;
+      setState(() {
+        _docs = CompraDocumentosModel.fromJson(
+            response.data as Map<String, dynamic>);
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      // 404 = lote no proviene de una compra registrada (creado manualmente)
+      setState(() {
+        _loading = false;
+        _noEncontrado = true;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Si está cargando, mostramos un shimmer mínimo
+    if (_loading) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+        child: Container(
+          height: 60,
+          decoration: BoxDecoration(
+            color: Colors.grey[100],
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: const Center(
+            child: SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          ),
+        ),
+      );
+    }
+
+    // Si el lote no tiene compra asociada (creado manualmente), no mostrar sección
+    if (_noEncontrado || _docs == null || !_docs!.tieneDocumentos) {
+      return const SizedBox.shrink();
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // ── Encabezado ─────────────────────────────────────
+          Row(children: [
+            const Icon(Icons.folder_outlined,
+                color: AppColors.primary, size: 18),
+            const SizedBox(width: 8),
+            const Text('Documentos de compra',
+                style: TextStyle(
+                    fontSize: 15, fontWeight: FontWeight.bold)),
+            const SizedBox(width: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(
+                  horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: AppColors.primary.withOpacity(0.08),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Text(
+                widget.lote,
+                style: const TextStyle(
+                    fontSize: 11,
+                    color: AppColors.primary,
+                    fontWeight: FontWeight.w500),
+              ),
+            ),
+          ]),
+
+          // ── Info financiera de la compra ──────────────────
+          if (_docs!.montoTotal != null) ...[
+            const SizedBox(height: 10),
+            _InfoFinanciera(docs: _docs!),
+          ],
+          const SizedBox(height: 12),
+
+          // ── Factura ───────────────────────────────────────
+          if (_docs!.tieneFactura)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: PdfViewerButton(
+                url: _docs!.urlFactura!,
+                title: 'Factura ${widget.lote}',
+                label: 'Ver factura',
+              ),
+            ),
+
+          // ── Cotización ────────────────────────────────────
+          if (_docs!.tieneCotizacion)
+            PdfViewerButton(
+              url: _docs!.urlCotizacion!,
+              title: 'Cotización — ${widget.lote}',
+              label: 'Ver cotización',
+            ),
+
+          const SizedBox(height: 4),
+        ],
+      ),
+    );
+  }
+}
+
+// ── Info financiera de la compra ──────────────────────────────
+
+class _InfoFinanciera extends StatelessWidget {
+  final CompraDocumentosModel docs;
+
+  const _InfoFinanciera({required this.docs});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.grey[50],
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Wrap(
+        spacing: 24,
+        runSpacing: 8,
+        children: [
+          if (docs.proveedor != null)
+            _InfoItem(Icons.store_outlined, 'Proveedor', docs.proveedor!),
+          if (docs.fechaCompra != null)
+            _InfoItem(Icons.calendar_today_outlined, 'Fecha',
+                _fmtFecha(docs.fechaCompra!)),
+          if (docs.subtotal != null)
+            _InfoItem(Icons.receipt_outlined, 'Subtotal',
+                'S/. ${docs.subtotal!.toStringAsFixed(2)}'),
+          if (docs.igv != null)
+            _InfoItem(Icons.percent_outlined, 'IGV (18%)',
+                'S/. ${docs.igv!.toStringAsFixed(2)}'),
+          if (docs.montoTotal != null)
+            _InfoItem(Icons.attach_money, 'Total',
+                'S/. ${docs.montoTotal!.toStringAsFixed(2)}',
+                bold: true, color: AppColors.primary),
+        ],
+      ),
+    );
+  }
+
+  String _fmtFecha(String iso) {
+    try {
+      final d = DateTime.parse(iso);
+      return '${d.day.toString().padLeft(2, '0')}/'
+          '${d.month.toString().padLeft(2, '0')}/${d.year}';
+    } catch (_) {
+      return iso.split('T').first;
+    }
+  }
+}
+
+class _InfoItem extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String value;
+  final bool bold;
+  final Color? color;
+
+  const _InfoItem(this.icon, this.label, this.value,
+      {this.bold = false, this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = color ?? Colors.blueGrey.shade700;
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      Icon(icon, size: 13, color: Colors.grey[500]),
+      const SizedBox(width: 5),
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(label,
+            style: TextStyle(fontSize: 9, color: Colors.grey[500])),
+        Text(value,
+            style: TextStyle(
+                fontSize: 12,
+                fontWeight: bold ? FontWeight.bold : FontWeight.w500,
+                color: c)),
+      ]),
+    ]);
   }
 }
 
@@ -112,7 +340,6 @@ class _EppHeader extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Nombre + tipo
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -144,15 +371,12 @@ class _EppHeader extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-
-          // Lote y proveedor
           Wrap(
             spacing: 20,
             runSpacing: 6,
             children: [
               if (item.lote != null)
-                _InfoChip(
-                    Icons.layers_outlined, 'Lote', item.lote!),
+                _InfoChip(Icons.layers_outlined, 'Lote', item.lote!),
               if (item.proveedor != null)
                 _InfoChip(Icons.local_shipping_outlined, 'Proveedor',
                     item.proveedor!),
@@ -172,7 +396,6 @@ class _EppHeader extends StatelessWidget {
   }
 
   String _fmtFecha(String iso) {
-    // Acepta "2025-11-01" o "2025-11-01T..."
     final d = iso.split('T').first;
     final parts = d.split('-');
     if (parts.length == 3) return '${parts[2]}/${parts[1]}/${parts[0]}';
@@ -194,11 +417,9 @@ class _InfoChip extends StatelessWidget {
       children: [
         Icon(icon, size: 13, color: Colors.white70),
         const SizedBox(width: 4),
-        Text(
-          '$label: $value',
-          style: TextStyle(
-              color: Colors.white.withOpacity(0.9), fontSize: 12),
-        ),
+        Text('$label: $value',
+            style: TextStyle(
+                color: Colors.white.withOpacity(0.9), fontSize: 12)),
       ],
     );
   }
@@ -245,8 +466,7 @@ class _KpiRow extends StatelessWidget {
               child: _KpiCard(
                 icon: Icons.monetization_on_outlined,
                 label: 'Costo unit.',
-                value:
-                    'S/. ${item.costoPromedio!.toStringAsFixed(2)}',
+                value: 'S/. ${item.costoPromedio!.toStringAsFixed(2)}',
                 color: AppColors.info,
               ),
             ),
@@ -327,24 +547,18 @@ class _TallaCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 10),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: BorderSide(
-          color: _stockColor.withOpacity(0.3),
-          width: 1.2,
-        ),
+        side: BorderSide(color: _stockColor.withOpacity(0.3), width: 1.2),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         child: Row(
           children: [
-            // Ícono de talla
             Container(
-              width: 48,
-              height: 48,
+              width: 48, height: 48,
               decoration: BoxDecoration(
                 color: AppColors.info.withOpacity(0.1),
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                    color: AppColors.info.withOpacity(0.3)),
+                border: Border.all(color: AppColors.info.withOpacity(0.3)),
               ),
               child: Center(
                 child: Text(
@@ -358,17 +572,13 @@ class _TallaCard extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 14),
-
-            // Info
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Talla ${detalle.tallaDisplay}',
-                    style: const TextStyle(
-                        fontWeight: FontWeight.bold, fontSize: 15),
-                  ),
+                  Text('Talla ${detalle.tallaDisplay}',
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 15)),
                   const SizedBox(height: 4),
                   Row(
                     children: [
@@ -377,17 +587,14 @@ class _TallaCard extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 7, vertical: 2),
                           decoration: BoxDecoration(
-                            color:
-                                Colors.blueGrey.withOpacity(0.1),
+                            color: Colors.blueGrey.withOpacity(0.1),
                             borderRadius: BorderRadius.circular(6),
                           ),
-                          child: Text(
-                            detalle.estadoNombre!,
-                            style: const TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.blueGrey),
-                          ),
+                          child: Text(detalle.estadoNombre!,
+                              style: const TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.blueGrey)),
                         ),
                         const SizedBox(width: 8),
                       ],
@@ -398,13 +605,11 @@ class _TallaCard extends StatelessWidget {
                           color: _stockColor.withOpacity(0.1),
                           borderRadius: BorderRadius.circular(6),
                         ),
-                        child: Text(
-                          _stockLabel,
-                          style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                              color: _stockColor),
-                        ),
+                        child: Text(_stockLabel,
+                            style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                color: _stockColor)),
                       ),
                     ],
                   ),
@@ -419,22 +624,17 @@ class _TallaCard extends StatelessWidget {
                 ],
               ),
             ),
-
-            // Cantidad grande
             Column(
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Text(
-                  '${detalle.cantidadActual}',
-                  style: TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.bold,
-                      color: _stockColor),
-                ),
-                Text('unidades',
+                Text('${detalle.cantidadActual}',
                     style: TextStyle(
-                        fontSize: 10, color: Colors.grey[500])),
+                        fontSize: 28,
+                        fontWeight: FontWeight.bold,
+                        color: _stockColor)),
+                Text('unidades',
+                    style: TextStyle(fontSize: 10, color: Colors.grey[500])),
                 if (cantidadMinima != null)
                   Text('mín: $cantidadMinima',
                       style: TextStyle(
@@ -458,12 +658,10 @@ class _EmptyTallas extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.inventory_2_outlined,
-              size: 48, color: Colors.grey[400]),
+          Icon(Icons.inventory_2_outlined, size: 48, color: Colors.grey[400]),
           const SizedBox(height: 12),
           Text('Sin detalles de talla disponibles',
-              style:
-                  TextStyle(color: Colors.grey[600], fontSize: 14)),
+              style: TextStyle(color: Colors.grey[600], fontSize: 14)),
         ],
       ),
     );
