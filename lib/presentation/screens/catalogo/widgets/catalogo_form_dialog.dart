@@ -8,11 +8,16 @@
 //   • Se reorganizan secciones para que sea más liviano.
 //   • Tallas: solo para DURADERO (igual que antes).
 //   • Normas: para cualquier tipo de EPP.
+//   • NUEVO: Soporte Drag & Drop y Ctrl+V para imágenes.
 // ============================================================
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart'; // Para HardwareKeyboard y LogicalKeyboardKey
 import 'package:provider/provider.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:desktop_drop/desktop_drop.dart'; // Para Drag & Drop
+import 'package:pasteboard/pasteboard.dart'; // Para leer imágenes del portapapeles
+
 import '../../../../data/models/catalogo_epp_model.dart';
 import '../../../../data/models/talla_model.dart';
 import '../../../../data/models/norma_model.dart';
@@ -270,6 +275,9 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
                                     sel: _imagenSeleccionada,
                                     url: widget.eppToEdit?.fotoReferencia,
                                     onTap: _seleccionarImagen,
+                                    onImagePastedOrDropped: (file) {
+                                      setState(() => _imagenSeleccionada = file);
+                                    },
                                   ),
                                 ),
                                 const SizedBox(height: 16),
@@ -283,6 +291,9 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
                                   sel: _imagenSeleccionada,
                                   url: widget.eppToEdit?.fotoReferencia,
                                   onTap: _seleccionarImagen,
+                                  onImagePastedOrDropped: (file) {
+                                    setState(() => _imagenSeleccionada = file);
+                                  },
                                 ),
                                 const SizedBox(width: 20),
                                 Expanded(child: _camposBasicos()),
@@ -751,37 +762,125 @@ class _Footer extends StatelessWidget {
   }
 }
 
-class _ImagePicker extends StatelessWidget {
+// =========================================================================
+// AQUÍ ESTÁN LOS CAMBIOS IMPORTANTES (IMAGE PICKER CON D&D y CTRL+V)
+// =========================================================================
+class _ImagePicker extends StatefulWidget {
   final PlatformFile? sel;
   final String? url;
   final VoidCallback onTap;
+  final ValueChanged<PlatformFile> onImagePastedOrDropped;
 
-  const _ImagePicker({required this.sel, required this.url, required this.onTap});
+  const _ImagePicker({
+    required this.sel,
+    required this.url,
+    required this.onTap,
+    required this.onImagePastedOrDropped,
+  });
+
+  @override
+  State<_ImagePicker> createState() => _ImagePickerState();
+}
+
+class _ImagePickerState extends State<_ImagePicker> {
+  bool _isDragging = false;
+  final FocusNode _focusNode = FocusNode();
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pegarDesdePortapapeles() async {
+    try {
+      final bytes = await Pasteboard.image;
+      if (bytes != null) {
+        final platformFile = PlatformFile(
+          name: 'imagen_pegada_${DateTime.now().millisecondsSinceEpoch}.png',
+          size: bytes.length,
+          bytes: bytes,
+        );
+        widget.onImagePastedOrDropped(platformFile);
+      }
+    } catch (e) {
+      debugPrint('Error al leer el portapapeles: $e');
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     Widget content;
-    if (sel != null) {
+    if (widget.sel != null) {
       content = ClipRRect(
           borderRadius: BorderRadius.circular(11),
-          child: Image.memory(sel!.bytes!, fit: BoxFit.cover));
-    } else if (url != null && url!.isNotEmpty) {
+          child: Image.memory(widget.sel!.bytes!, fit: BoxFit.cover));
+    } else if (widget.url != null && widget.url!.isNotEmpty) {
       content = ClipRRect(
           borderRadius: BorderRadius.circular(11),
-          child: Image.network(url!, fit: BoxFit.cover,
+          child: Image.network(widget.url!, fit: BoxFit.cover,
               errorBuilder: (_, __, ___) => const _ImgPlaceholder()));
     } else {
       content = const _ImgPlaceholder();
     }
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 110, height: 110,
-        decoration: BoxDecoration(
-            color: Colors.grey[100],
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: Colors.grey.shade300, width: 1.5)),
-        child: content,
+
+    return DropTarget(
+      // Efectos visuales cuando se arrastra algo encima
+      onDragEntered: (detail) => setState(() => _isDragging = true),
+      onDragExited: (detail) => setState(() => _isDragging = false),
+      // Evento cuando se suelta el archivo
+      onDragDone: (detail) async {
+        setState(() => _isDragging = false);
+        if (detail.files.isNotEmpty) {
+          final file = detail.files.first;
+          final bytes = await file.readAsBytes();
+          final platformFile = PlatformFile(
+            name: file.name,
+            size: bytes.length,
+            bytes: bytes,
+          );
+          widget.onImagePastedOrDropped(platformFile);
+        }
+      },
+      child: Focus(
+        focusNode: _focusNode,
+        autofocus: true, // Automáticamente pide foco para detectar el teclado
+        onKeyEvent: (node, event) {
+          // Detectar "Ctrl + V" o "Cmd + V"
+          if (event is KeyDownEvent &&
+              event.logicalKey == LogicalKeyboardKey.keyV &&
+              (HardwareKeyboard.instance.isControlPressed ||
+                  HardwareKeyboard.instance.isMetaPressed)) {
+            _pegarDesdePortapapeles();
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        },
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            onTap: () {
+              // Asegurar que recuperamos el foco al hacer click en caso
+              // de que el usuario haya hecho click en un campo de texto antes.
+              _focusNode.requestFocus();
+              widget.onTap();
+            },
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              width: 125, // Un poco más ancho para que quepa el nuevo texto
+              height: 125,
+              decoration: BoxDecoration(
+                  color: _isDragging
+                      ? Colors.blue.withOpacity(0.1)
+                      : Colors.grey[100],
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                      color: _isDragging ? Colors.blue : Colors.grey.shade300,
+                      width: _isDragging ? 2.5 : 1.5)),
+              child: content,
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -795,10 +894,15 @@ class _ImgPlaceholder extends StatelessWidget {
         children: [
           Icon(Icons.add_a_photo, color: Colors.grey, size: 28),
           SizedBox(height: 6),
-          Text('Foto', style: TextStyle(color: Colors.grey, fontSize: 11)),
+          Text(
+            'Clic, suelta o\npega (Ctrl+V)',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Colors.grey, fontSize: 10),
+          ),
         ],
       );
 }
+// =========================================================================
 
 class _TallasSection extends StatelessWidget {
   final Set<int> tallasSeleccionadas;
