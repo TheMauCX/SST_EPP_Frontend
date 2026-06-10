@@ -5,11 +5,11 @@
 //   Usa los datos de epp.normasAplicables (List<NormaModel>).
 // ============================================================
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../../../data/models/catalogo_epp_model.dart';
 import '../../../../data/models/norma_model.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../widgets/pdf_viewer_dialog.dart';
 
 class EppDetalleDialog extends StatelessWidget {
   final CatalogoEpp epp;
@@ -47,7 +47,11 @@ class EppDetalleDialog extends StatelessWidget {
 
                     // Ficha técnica PDF (si existe)
                     if (epp.tieneFichaTecnica) ...[
-                      _FichaTecnicaButton(url: epp.fichaTecnicaPath!),
+                      PdfViewerButton(
+                        url: epp.fichaTecnicaPath!,
+                        title: 'Ficha técnica — ${epp.nombreEpp}',
+                        label: 'Ver ficha técnica',
+                      ),
                       const SizedBox(height: 20),
                     ],
 
@@ -565,70 +569,6 @@ class _Badge extends StatelessWidget {
                 color: color, fontSize: 11, fontWeight: FontWeight.bold),
           ),
         ],
-      ),
-    );
-  }
-}
-
-// ── Botón ficha técnica PDF ───────────────────────────────────────────────
-
-class _FichaTecnicaButton extends StatelessWidget {
-  final String url;
-
-  const _FichaTecnicaButton({required this.url});
-
-  Future<void> _abrirPdf(BuildContext context) async {
-    if (kIsWeb) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Row(children: [
-          const Icon(Icons.open_in_new, color: Colors.white, size: 18),
-          const SizedBox(width: 8),
-          Expanded(child: Text('Abriendo PDF: $url')),
-        ]),
-        backgroundColor: AppColors.info,
-        behavior: SnackBarBehavior.floating,
-        action: SnackBarAction(
-          label: 'Abrir',
-          textColor: Colors.white,
-          onPressed: () {},
-        ),
-      ));
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: () => _abrirPdf(context),
-      borderRadius: BorderRadius.circular(10),
-      child: Container(
-        padding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(
-          color: Colors.blue.withOpacity(0.06),
-          border: Border.all(color: Colors.blue.withOpacity(0.4)),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Row(children: [
-          const Icon(Icons.picture_as_pdf, color: Colors.blue, size: 24),
-          const SizedBox(width: 12),
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Ficha técnica disponible',
-                    style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        color: Colors.blue,
-                        fontSize: 13)),
-                Text('Toca para ver el documento PDF',
-                    style: TextStyle(
-                        color: Colors.blueGrey, fontSize: 11)),
-              ],
-            ),
-          ),
-          const Icon(Icons.open_in_new, color: Colors.blue, size: 18),
-        ]),
       ),
     );
   }

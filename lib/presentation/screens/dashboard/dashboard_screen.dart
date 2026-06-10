@@ -1,18 +1,14 @@
 // ============================================================
 // dashboard_screen.dart  —  Archivo principal (orquestador)
-// Cada tab y widget auxiliar vive en su propio archivo:
-//
-//   tabs/
-//     gastos_tab.dart
-//     rotacion_tab.dart
-//     precios_epp_tab.dart
-//     valorizacion_tab.dart
-//     top_trabajadores_tab.dart
-//     frecuencia_compras_tab.dart
-//
-//   widgets/
-//     dashboard_sidebar.dart
-//     dashboard_widgets.dart
+// CAMBIO: se añade tab "Historial Precios" (nuevo tab B).
+// Tabs:
+//   1. Gastos
+//   2. Rotación
+//   3. Precios EPP
+//   4. Historial Precios   ← NUEVO
+//   5. Valorización
+//   6. Top Trabajadores
+//   7. Compras
 // ============================================================
 
 import 'package:flutter/material.dart';
@@ -26,16 +22,13 @@ import 'package:sst_epp_web/presentation/providers/areas_provider.dart';
 import 'tabs/gastos_tab.dart';
 import 'tabs/rotacion_tab.dart';
 import 'tabs/precios_epp_tab.dart';
+import 'tabs/historial_precios_epp_tab.dart';
 import 'tabs/valorizacion_tab.dart';
 import 'tabs/top_trabajadores_tab.dart';
 import 'tabs/frecuencia_compras_tab.dart';
 
 // Widgets
 import 'widgets/dashboard_sidebar.dart';
-
-// ══════════════════════════════════════════════════════════════
-// DashboardScreen
-// ══════════════════════════════════════════════════════════════
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -49,17 +42,16 @@ class _DashboardScreenState extends State<DashboardScreen>
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   bool _isSidebarOpen = true;
 
-  // Filtros HU-14/15
   int _mesesGastos = 12;
   int _mesesRotacion = 3;
   int? _areaFiltro;
 
-  // Pestaña activa
   late TabController _tabCtrl;
   static const _tabs = [
     'Gastos',
     'Rotación',
     'Precios EPP',
+    'Historial Precios',
     'Valorización',
     'Top Trabajadores',
     'Compras',
@@ -113,7 +105,6 @@ class _DashboardScreenState extends State<DashboardScreen>
       body: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // ── Sidebar (solo desktop) ──────────────────────────
           if (isDesktop)
             AnimatedContainer(
               duration: const Duration(milliseconds: 280),
@@ -131,8 +122,6 @@ class _DashboardScreenState extends State<DashboardScreen>
                 ),
               ),
             ),
-
-          // ── Contenido con tabs ──────────────────────────────
           Expanded(
             child: TabBarView(
               controller: _tabCtrl,
@@ -159,6 +148,8 @@ class _DashboardScreenState extends State<DashboardScreen>
                   },
                 ),
                 const PreciosEppTab(),
+                // NUEVO: Tab de historial de precios por EPP
+                const HistorialPreciosEppTab(),
                 const ValorizacionTab(),
                 const TopTrabajadoresTab(),
                 const FrecuenciaComprasTab(),
@@ -169,8 +160,6 @@ class _DashboardScreenState extends State<DashboardScreen>
       ),
     );
   }
-
-  // ── AppBar ─────────────────────────────────────────────────
 
   PreferredSizeWidget _buildAppBar(bool isDesktop) {
     return AppBar(
