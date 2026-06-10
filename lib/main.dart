@@ -14,8 +14,10 @@ import 'data/repositories/trabajador_repository.dart';
 import 'data/repositories/entrega_repository.dart';
 import 'data/repositories/catalogo_repository.dart';
 import 'data/repositories/compra_repository.dart';
-import 'data/repositories/reporte_repository.dart'; // Sprint 4
+import 'data/repositories/reporte_repository.dart';
 import 'data/repositories/talla_repository.dart';
+import 'data/repositories/norma_repository.dart'; // Sprint 5
+
 // Providers
 import 'presentation/providers/auth_provider.dart';
 import 'presentation/providers/inventario_provider.dart';
@@ -25,8 +27,10 @@ import 'presentation/providers/trabajador_provider.dart';
 import 'presentation/providers/entrega_provider.dart';
 import 'presentation/providers/catalogo_provider.dart';
 import 'presentation/providers/compra_provider.dart';
-import 'presentation/providers/reporte_provider.dart'; // Sprint 4
+import 'presentation/providers/reporte_provider.dart';
 import 'presentation/providers/talla_provider.dart';
+import 'presentation/providers/norma_provider.dart'; // Sprint 5
+
 // Screens
 import 'presentation/screens/auth/login_screen.dart';
 import 'presentation/screens/auth/forgot_password_screen.dart';
@@ -39,10 +43,11 @@ import 'presentation/screens/areas/area_detalle_screen.dart';
 import 'presentation/screens/entregas/registrar_entrega_screen.dart';
 import 'presentation/screens/areas/widgets/ficha_trabajador_screen.dart';
 import 'presentation/screens/catalogo/catalogo_screen.dart';
-import 'presentation/screens/dashboard/dashboard_screen.dart'; // Sprint 4
+import 'presentation/screens/dashboard/dashboard_screen.dart';
+
 // Models
 import 'data/models/inventario_central_model.dart';
-import 'data/models/trabajador_model.dart'; // Sprint 4: TrabajadorModel
+import 'data/models/trabajador_model.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -50,15 +55,16 @@ void main() {
   final apiService = ApiService();
 
   final authRepository = AuthRepository(apiService);
-  final inventarioRepository = InventarioRepository(apiService); // Sprint 4: con DI
+  final inventarioRepository = InventarioRepository(apiService);
   final areasRepository = AreasRepository(apiService);
   final estadoEppRepository = EstadoEppRepository(apiService);
   final trabajadorRepository = TrabajadorRepository(apiService);
   final entregaRepository = EntregaRepository(apiService);
-  final catalogoRepository = CatalogoRepository(apiService); // Sprint 4: con DI
+  final catalogoRepository = CatalogoRepository(apiService);
   final compraRepository = CompraRepository();
   final reporteRepository = ReporteRepository(apiService);
-  final tallaRepository = TallaRepository(apiService); // Sprint 4
+  final tallaRepository = TallaRepository(apiService);
+  final normaRepository = NormaRepository(apiService); // Sprint 5
 
   runApp(
     MultiProvider(
@@ -87,12 +93,15 @@ void main() {
         ChangeNotifierProvider(
           create: (_) => CompraProvider(compraRepository),
         ),
-        // Sprint 4
         ChangeNotifierProvider(
           create: (_) => ReporteProvider(reporteRepository),
         ),
         ChangeNotifierProvider(
-          create: (_) => TallaProvider(tallaRepository)
+          create: (_) => TallaProvider(tallaRepository),
+        ),
+        // Sprint 5: NormaProvider
+        ChangeNotifierProvider(
+          create: (_) => NormaProvider(normaRepository),
         ),
       ],
       child: const MyApp(),
@@ -154,7 +163,6 @@ class MyApp extends StatelessWidget {
                 builder: (_) => AreaDetalleScreen(areaId: areaId),
               );
 
-            // Sprint 4: argumento actualizado a TrabajadorModel
             case '/registrar-entrega':
               final trabajador = settings.arguments as TrabajadorModel;
               return MaterialPageRoute(
@@ -162,7 +170,6 @@ class MyApp extends StatelessWidget {
                     RegistrarEntregaScreen(trabajador: trabajador),
               );
 
-            // Sprint 4: Ficha del trabajador
             case '/ficha-trabajador':
               final trabajador = settings.arguments as TrabajadorModel;
               return MaterialPageRoute(
@@ -170,7 +177,6 @@ class MyApp extends StatelessWidget {
                     FichaTrabajadorScreen(trabajador: trabajador),
               );
 
-            // Sprint 4: Dashboard financiero
             case '/dashboard':
               return MaterialPageRoute(
                   builder: (_) => const DashboardScreen());

@@ -1,9 +1,6 @@
 // ============================================================
-// api_constants.dart  —  Sprint 4
-// Se eliminan: solicitudes, instancias, inspecciones
-// Se añaden:   reportes (HU-6, HU-14, HU-15)
-//              catálogo ficha técnica (HU-19)
-//              filtros inventario (HU-23/24)
+// api_constants.dart  —  Sprint 5
+// NUEVO: endpoints de normas (HU-18) y estadísticas de reportes.
 // ============================================================
 
 class ApiConstants {
@@ -23,10 +20,20 @@ class ApiConstants {
   static const String catalogoEpp = '/catalogo-epp';
   static const String catalogoEppActivos = '/catalogo-epp/activos';
   static const String catalogoEppFichaTecnica =
-      '/catalogo-epp/{id}/ficha-tecnica'; // HU-19
+      '/catalogo-epp/{id}/ficha-tecnica';
+
+  // ── Tallas ────────────────────────────────────────────────
+  static const String tallas = '/tallas';
+
+  // ── Normas (Sprint 5 — HU-18) ─────────────────────────────
+  static const String normas = '/normas';
+  static const String normasPorOrganismo = '/normas/organismo/{organismo}';
+  static const String normasPorCategoria = '/normas/categoria/{categoria}';
 
   // ── Inventario Central ───────────────────────────────────
   static const String inventarioCentral = '/inventario-central';
+  static const String inventarioCentralAgrupado =
+      '/inventario-central/agrupado';
   static const String inventarioCentralStockBajo =
       '/inventario-central/alertas/stock-bajo';
 
@@ -35,6 +42,9 @@ class ApiConstants {
 
   // ── Inventario Área ───────────────────────────────────────
   static const String inventarioArea = '/inventario-area';
+  static const String inventarioAreaAgrupado = '/inventario-area/agrupado';
+  static const String inventarioAreaAgrupadoPorArea =
+      '/inventario-area/agrupado/area/{areaId}';
   static const String inventarioAreaTransferencia =
       '/inventario-area/transferir';
 
@@ -53,10 +63,33 @@ class ApiConstants {
   static const String estadosEppPermiteUso = '/estados-epp/permite-uso';
 
   // ── Reportes (Sprint 4) ───────────────────────────────────
-  static const String reportesGastos = '/reportes/gastos'; // HU-14
-  static const String reportesRotacion = '/reportes/rotacion'; // HU-15
+  static const String reportesGastos = '/reportes/gastos';
+  static const String reportesRotacion = '/reportes/rotacion';
   static const String reportesFichaTrabajador =
-      '/reportes/trabajadores/{id}/ficha'; // HU-6
+      '/reportes/trabajadores/{id}/ficha';
+  static const String reportesFichaTrabajadorPdf =
+      '/reportes/trabajadores/{id}/ficha/pdf';
+
+  // ── Reportes estadísticas (Sprint 5) ─────────────────────
+  /// A — Precio unitario actual de todos los EPPs
+  static const String reportesPreciosEpp =
+      '/reportes/estadisticas/precios-epp';
+
+  /// B — Historial de precios de un EPP específico
+  static const String reportesHistorialPrecios =
+      '/reportes/estadisticas/historial-precios/{eppId}';
+
+  /// C — Valor monetario del inventario central
+  static const String reportesValorInventario =
+      '/reportes/estadisticas/valor-inventario';
+
+  /// D — Trabajadores con mayor gasto acumulado
+  static const String reportesTrabajadoresMayorGasto =
+      '/reportes/estadisticas/trabajadores-mayor-gasto';
+
+  /// E — EPPs más comprados
+  static const String reportesFrecuenciaCompras =
+      '/reportes/estadisticas/frecuencia-compras';
 
   // ── Timeouts ──────────────────────────────────────────────
   static const Duration connectTimeout = Duration(seconds: 30);

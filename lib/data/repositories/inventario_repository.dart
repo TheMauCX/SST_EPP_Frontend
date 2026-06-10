@@ -1,7 +1,8 @@
 // ============================================================
-// inventario_repository.dart  —  Sprint 4e
-// NUEVO: getInventarioAgrupado → List<InventarioAgrupadoModel>
-//        usa GET /api/v1/inventario-central/agrupado
+// inventario_repository.dart  —  Sprint 5
+// ACTUALIZADO: getInventarioAgrupadoPaginado → paginación real
+//   usando GET /api/v1/inventario-central/agrupado?page=N&size=M
+// Se mantiene getInventarioAgrupado() para compatibilidad (carga todo).
 // ============================================================
 
 import 'dart:convert';
@@ -15,26 +16,67 @@ class InventarioRepository {
 
   InventarioRepository(this._api);
 
-  // ── Vista agrupada (principal en Sprint 4e) ──────────────
+  // ── Vista agrupada paginada (principal en Sprint 5) ──────────
 
-  /// GET /api/v1/inventario-central/agrupado
-  /// Devuelve una lista donde cada elemento agrupa registros
-  /// con el mismo (epp, proveedor, lote), listando cada talla
-  /// con su cantidad y costo unitario.
+  /// GET /api/v1/inventario-central/agrupado?page=N&size=M
+  /// El backend devuelve Page<InventarioAgrupadoResponseDTO>.
+  Future<PaginaResultado<InventarioAgrupadoModel>> getInventarioAgrupadoPaginado({
+    int pagina = 0,
+    int tamanio = 10,
+  }) async {
+    final params = <String, dynamic>{
+      'page': pagina,
+      'size': tamanio,
+    };
+    final response = await _api.get(
+      '/inventario-central/agrupado',
+      queryParameters: params,
+    );
+    final data = response.data is String
+        ? jsonDecode(response.data)
+        : response.data;
+
+    final List<dynamic> content = data['content'] as List? ?? [];
+    final int totalPaginas = (data['totalPages'] as num?)?.toInt() ?? 1;
+    final int totalElementos = (data['totalElements'] as num?)?.toInt() ?? 0;
+    final int paginaActual = (data['number'] as num?)?.toInt() ?? pagina;
+    final int tamanioPagina = (data['size'] as num?)?.toInt() ?? tamanio;
+
+    return PaginaResultado(
+      contenido: content
+          .map((j) => InventarioAgrupadoModel.fromJson(j as Map<String, dynamic>))
+          .toList(),
+      paginaActual: paginaActual,
+      totalPaginas: totalPaginas,
+      totalElementos: totalElementos,
+      tamanioPagina: tamanioPagina,
+    );
+  }
+
+  /// Compatibilidad: carga todo (lista completa, no paginada).
+  /// Solo usar cuando se necesita la lista completa para filtros locales.
   Future<List<InventarioAgrupadoModel>> getInventarioAgrupado() async {
     final response = await _api.get('/inventario-central/agrupado');
     final data = response.data is String
         ? jsonDecode(response.data)
         : response.data;
 
+    // El endpoint ahora devuelve Page<T>, extraemos el content
+    if (data is Map && data.containsKey('content')) {
+      final List<dynamic> list = data['content'] as List? ?? [];
+      return list
+          .map((j) => InventarioAgrupadoModel.fromJson(j as Map<String, dynamic>))
+          .toList();
+    }
+
+    // Fallback si el endpoint devuelve lista directa
     final List<dynamic> list = data is List ? data : [];
     return list
-        .map((j) =>
-            InventarioAgrupadoModel.fromJson(j as Map<String, dynamic>))
+        .map((j) => InventarioAgrupadoModel.fromJson(j as Map<String, dynamic>))
         .toList();
   }
 
-  // ── Paginado (se mantiene para compatibilidad) ────────────
+  // ── Paginado plano (se mantiene para ActualizarInventarioScreen) ─
 
   /// GET /api/v1/inventario-central?page=N&size=M
   Future<PaginaResultado<InventarioCentral>> getInventarioPaginado({
@@ -58,17 +100,13 @@ class InventarioRepository {
 
     final List<dynamic> content = data['content'] as List? ?? [];
     final int totalPaginas = (data['totalPages'] as num?)?.toInt() ?? 1;
-    final int totalElementos =
-        (data['totalElements'] as num?)?.toInt() ?? 0;
-    final int paginaActual =
-        (data['number'] as num?)?.toInt() ?? pagina;
-    final int tamanioPagina =
-        (data['size'] as num?)?.toInt() ?? tamanio;
+    final int totalElementos = (data['totalElements'] as num?)?.toInt() ?? 0;
+    final int paginaActual = (data['number'] as num?)?.toInt() ?? pagina;
+    final int tamanioPagina = (data['size'] as num?)?.toInt() ?? tamanio;
 
     return PaginaResultado(
       contenido: content
-          .map((j) =>
-              InventarioCentral.fromJson(j as Map<String, dynamic>))
+          .map((j) => InventarioCentral.fromJson(j as Map<String, dynamic>))
           .toList(),
       paginaActual: paginaActual,
       totalPaginas: totalPaginas,

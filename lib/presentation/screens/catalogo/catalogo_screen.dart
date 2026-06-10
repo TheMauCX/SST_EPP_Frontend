@@ -1,10 +1,10 @@
 // ============================================================
-// catalogo_screen.dart  —  Sprint 4 (backend-sync)
-// Cambios:
-//   • Botón "Ver detalle" en cada tarjeta → EppDetalleDialog
-//   • Filtros: búsqueda, fabricante, tipo, estado, rotación
-//   • Navigation Drawer consistente (con Reportes)
-//   • Tallas se muestran en las tarjetas si el EPP las tiene
+// catalogo_screen.dart  —  Sprint 5
+// FIX: en móvil el FAB ya no tapa el PaginationBar.
+//   Se eliminó el floatingActionButton y se añade un botón
+//   "Nuevo EPP" dentro de la barra de filtros en móvil también.
+//   El PaginationBar queda dentro de la Column principal
+//   antes del Expanded, asegurando visibilidad.
 // ============================================================
 
 import 'package:flutter/material.dart';
@@ -28,12 +28,11 @@ class _CatalogoScreenState extends State<CatalogoScreen> {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   bool _isSidebarOpen = true;
 
-  // Filtros locales (client-side)
   final _searchCtrl = TextEditingController();
   String _query = '';
   String? _fabricante = 'Todos';
   String? _tipoUso = 'Todos';
-  String? _estadoFiltro = 'Todos'; // Todos | Activos | Inactivos
+  String? _estadoFiltro = 'Todos';
   FiltroRotacion _rotacion = FiltroRotacion.todos;
 
   @override
@@ -49,8 +48,6 @@ class _CatalogoScreenState extends State<CatalogoScreen> {
     _searchCtrl.dispose();
     super.dispose();
   }
-
-  // ── Acciones ──────────────────────────────────────────────────────────
 
   void _mostrarFormulario([CatalogoEpp? epp]) {
     showDialog(
@@ -72,8 +69,7 @@ class _CatalogoScreenState extends State<CatalogoScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Eliminar EPP'),
-        content:
-            Text('¿Eliminar "$nombre" del catálogo? Esta acción es irreversible.'),
+        content: Text('¿Eliminar "$nombre" del catálogo?'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx),
@@ -86,21 +82,19 @@ class _CatalogoScreenState extends State<CatalogoScreen> {
               final ok = await provider.eliminarEpp(id);
               if (!mounted) return;
               ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                content:
-                    Text(ok ? 'EPP "$nombre" eliminado' : provider.errorMessage ?? 'Error'),
+                content: Text(ok
+                    ? 'EPP "$nombre" eliminado'
+                    : provider.errorMessage ?? 'Error'),
                 backgroundColor: ok ? AppColors.success : AppColors.error,
                 behavior: SnackBarBehavior.floating,
               ));
             },
-            child: const Text('Eliminar',
-                style: TextStyle(color: Colors.white)),
+            child: const Text('Eliminar', style: TextStyle(color: Colors.white)),
           ),
         ],
       ),
     );
   }
-
-  // ── Filtrado ──────────────────────────────────────────────────────────
 
   List<String> _getFabricantes(List<CatalogoEpp> epps) {
     final set = <String>{'Todos'};
@@ -117,18 +111,18 @@ class _CatalogoScreenState extends State<CatalogoScreen> {
           e.nombreEpp.toLowerCase().contains(q) ||
           e.fabricante.toLowerCase().contains(q) ||
           (e.aprobacionesNormas?.toLowerCase().contains(q) ?? false) ||
-          (e.color?.toLowerCase().contains(q) ?? false);
+          (e.color?.toLowerCase().contains(q) ?? false) ||
+          e.normasAplicables.any((n) =>
+              n.codigo.toLowerCase().contains(q) ||
+              n.nombreCorto.toLowerCase().contains(q));
       final matchFab = _fabricante == 'Todos' || e.fabricante == _fabricante;
-      final matchTipo =
-          _tipoUso == 'Todos' || e.tipoUso == _tipoUso;
+      final matchTipo = _tipoUso == 'Todos' || e.tipoUso == _tipoUso;
       final matchEstado = _estadoFiltro == 'Todos' ||
           (_estadoFiltro == 'Activos' && e.activo) ||
           (_estadoFiltro == 'Inactivos' && !e.activo);
       return matchQ && matchFab && matchTipo && matchEstado;
     }).toList();
   }
-
-  // ── Build ─────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
@@ -168,6 +162,7 @@ class _CatalogoScreenState extends State<CatalogoScreen> {
       drawer: isDesktop
           ? null
           : Drawer(child: _buildSidebar(context, authProvider)),
+      // ── Sin floatingActionButton — el botón está dentro de _FiltrosBar ──
       body: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -188,21 +183,11 @@ class _CatalogoScreenState extends State<CatalogoScreen> {
                 ),
               ),
             ),
-          Expanded(child: _buildContent(context, isDesktop)),
+          Expanded(child: _buildContent(context)),
         ],
       ),
-      floatingActionButton: !isDesktop
-          ? FloatingActionButton.extended(
-              onPressed: () => _mostrarFormulario(),
-              icon: const Icon(Icons.add),
-              label: const Text('Nuevo EPP'),
-              backgroundColor: AppColors.primary,
-            )
-          : null,
     );
   }
-
-  // ── Sidebar ────────────────────────────────────────────────────────────
 
   Widget _buildSidebar(BuildContext context, AuthProvider auth) {
     final user = auth.user;
@@ -251,8 +236,7 @@ class _CatalogoScreenState extends State<CatalogoScreen> {
         ListTile(
           leading: const Icon(Icons.logout, color: Colors.red),
           title: const Text('Cerrar Sesión',
-              style: TextStyle(
-                  color: Colors.red, fontWeight: FontWeight.bold)),
+              style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
           onTap: () async {
             final ok = await showDialog<bool>(
               context: context,
@@ -265,8 +249,7 @@ class _CatalogoScreenState extends State<CatalogoScreen> {
                       child: const Text('Cancelar')),
                   ElevatedButton(
                     onPressed: () => Navigator.pop(ctx, true),
-                    style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.red),
+                    style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
                     child: const Text('Salir',
                         style: TextStyle(color: Colors.white)),
                   ),
@@ -289,28 +272,24 @@ class _CatalogoScreenState extends State<CatalogoScreen> {
   Widget _navItem(IconData icon, String title, VoidCallback onTap,
       {bool selected = false}) {
     return ListTile(
-      leading: Icon(icon,
-          color: selected ? AppColors.primary : Colors.blueGrey[600]),
+      leading:
+          Icon(icon, color: selected ? AppColors.primary : Colors.blueGrey[600]),
       title: Text(title,
           style: TextStyle(
-              fontWeight:
-                  selected ? FontWeight.bold : FontWeight.w500,
+              fontWeight: selected ? FontWeight.bold : FontWeight.w500,
               color: selected ? AppColors.primary : null)),
       tileColor: selected ? AppColors.primary.withOpacity(0.06) : null,
       onTap: onTap,
     );
   }
 
-  // ── Contenido ──────────────────────────────────────────────────────────
-
-  Widget _buildContent(BuildContext context, bool isDesktop) {
+  Widget _buildContent(BuildContext context) {
     return Consumer<CatalogoProvider>(
       builder: (_, provider, __) {
         if (provider.isLoading && provider.catalogoEpps.isEmpty) {
           return const Center(child: CircularProgressIndicator());
         }
-        if (provider.errorMessage != null &&
-            provider.catalogoEpps.isEmpty) {
+        if (provider.errorMessage != null && provider.catalogoEpps.isEmpty) {
           return Center(
             child: Text('Error: ${provider.errorMessage}',
                 style: const TextStyle(color: Colors.red)),
@@ -322,13 +301,12 @@ class _CatalogoScreenState extends State<CatalogoScreen> {
 
         return Column(
           children: [
+            // ── Filtros + botón Nuevo (siempre visible, incluso en móvil) ──
             _FiltrosBar(
-              isDesktop: isDesktop,
               searchCtrl: _searchCtrl,
               fabricantes: fabricantes,
-              fabricanteSel: fabricantes.contains(_fabricante)
-                  ? _fabricante
-                  : 'Todos',
+              fabricanteSel:
+                  fabricantes.contains(_fabricante) ? _fabricante : 'Todos',
               tipoUsoSel: _tipoUso,
               estadoSel: _estadoFiltro,
               rotacionSel: _rotacion,
@@ -340,10 +318,13 @@ class _CatalogoScreenState extends State<CatalogoScreen> {
                 setState(() => _rotacion = v);
                 provider.cambiarFiltroRotacion(v);
               },
-              onNuevo: isDesktop ? () => _mostrarFormulario() : null,
+              // Siempre pasamos el callback (en móvil y desktop)
+              onNuevo: () => _mostrarFormulario(),
               totalFiltrados: filtrados.length,
               totalTotal: provider.totalElementos,
             ),
+
+            // ── Grid / lista ────────────────────────────────────────────
             Expanded(
               child: filtrados.isEmpty
                   ? const _EmptyState()
@@ -354,7 +335,8 @@ class _CatalogoScreenState extends State<CatalogoScreen> {
                       onDelete: _confirmarEliminacion,
                     ),
             ),
-            // ── Paginación real del backend ────────────────────
+
+            // ── Paginación — SIEMPRE visible debajo del contenido ───────
             PaginationBar(
               paginaActual: provider.paginaActual,
               totalPaginas: provider.totalPaginas,
@@ -374,7 +356,6 @@ class _CatalogoScreenState extends State<CatalogoScreen> {
 // ── Barra de filtros ──────────────────────────────────────────────────────
 
 class _FiltrosBar extends StatelessWidget {
-  final bool isDesktop;
   final TextEditingController searchCtrl;
   final List<String> fabricantes;
   final String? fabricanteSel;
@@ -386,12 +367,11 @@ class _FiltrosBar extends StatelessWidget {
   final ValueChanged<String?> onTipoUso;
   final ValueChanged<String?> onEstado;
   final ValueChanged<FiltroRotacion> onRotacion;
-  final VoidCallback? onNuevo;
+  final VoidCallback onNuevo;
   final int totalFiltrados;
   final int totalTotal;
 
   const _FiltrosBar({
-    required this.isDesktop,
     required this.searchCtrl,
     required this.fabricantes,
     required this.fabricanteSel,
@@ -424,14 +404,14 @@ class _FiltrosBar extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Búsqueda + botón nuevo
+          // Búsqueda + botón nuevo (siempre visible)
           Row(
             children: [
               Expanded(
                 child: TextField(
                   controller: searchCtrl,
                   decoration: InputDecoration(
-                    hintText: 'Buscar por nombre, fabricante, norma, color…',
+                    hintText: 'Buscar por nombre, fabricante, norma…',
                     prefixIcon: const Icon(Icons.search, size: 20),
                     suffixIcon: searchCtrl.text.isNotEmpty
                         ? IconButton(
@@ -451,59 +431,64 @@ class _FiltrosBar extends StatelessWidget {
                   onChanged: onSearch,
                 ),
               ),
-              if (onNuevo != null) ...[
-                const SizedBox(width: 12),
-                ElevatedButton.icon(
-                  icon: const Icon(Icons.add),
-                  label: const Text('Nuevo EPP'),
-                  style: ElevatedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 20, vertical: 14)),
-                  onPressed: onNuevo,
-                ),
-              ],
+              const SizedBox(width: 10),
+              // Botón siempre visible (no floatingActionButton)
+              ElevatedButton.icon(
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('Nuevo EPP'),
+                style: ElevatedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 14),
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white),
+                onPressed: onNuevo,
+              ),
             ],
           ),
           const SizedBox(height: 10),
 
           // Chips de filtro
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _FilterDrop<String>(
-                icon: Icons.factory_outlined,
-                value: fabricanteSel ?? 'Todos',
-                items: fabricantes,
-                itemLabel: (v) => v,
-                onChanged: onFabricante,
-              ),
-              _FilterDrop<String>(
-                icon: Icons.category_outlined,
-                value: tipoUsoSel ?? 'Todos',
-                items: const ['Todos', 'DURADERO', 'CONSUMIBLE'],
-                itemLabel: (v) => v,
-                onChanged: onTipoUso,
-              ),
-              _FilterDrop<String>(
-                icon: Icons.toggle_on_outlined,
-                value: estadoSel ?? 'Todos',
-                items: const ['Todos', 'Activos', 'Inactivos'],
-                itemLabel: (v) => v,
-                onChanged: onEstado,
-              ),
-              _FilterDrop<FiltroRotacion>(
-                icon: Icons.rotate_right_outlined,
-                value: rotacionSel,
-                items: FiltroRotacion.values,
-                itemLabel: (v) => switch (v) {
-                  FiltroRotacion.todos => 'Todas las rotaciones',
-                  FiltroRotacion.alta => 'Alta rotación',
-                  FiltroRotacion.nula => 'Sin movimiento',
-                },
-                onChanged: (v) => v != null ? onRotacion(v) : null,
-              ),
-            ],
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _FilterDrop<String>(
+                  icon: Icons.factory_outlined,
+                  value: fabricanteSel ?? 'Todos',
+                  items: fabricantes,
+                  itemLabel: (v) => v,
+                  onChanged: onFabricante,
+                ),
+                const SizedBox(width: 8),
+                _FilterDrop<String>(
+                  icon: Icons.category_outlined,
+                  value: tipoUsoSel ?? 'Todos',
+                  items: const ['Todos', 'DURADERO', 'CONSUMIBLE'],
+                  itemLabel: (v) => v,
+                  onChanged: onTipoUso,
+                ),
+                const SizedBox(width: 8),
+                _FilterDrop<String>(
+                  icon: Icons.toggle_on_outlined,
+                  value: estadoSel ?? 'Todos',
+                  items: const ['Todos', 'Activos', 'Inactivos'],
+                  itemLabel: (v) => v,
+                  onChanged: onEstado,
+                ),
+                const SizedBox(width: 8),
+                _FilterDrop<FiltroRotacion>(
+                  icon: Icons.rotate_right_outlined,
+                  value: rotacionSel,
+                  items: FiltroRotacion.values,
+                  itemLabel: (v) => switch (v) {
+                    FiltroRotacion.todos => 'Todas las rotaciones',
+                    FiltroRotacion.alta => 'Alta rotación',
+                    FiltroRotacion.nula => 'Sin movimiento',
+                  },
+                  onChanged: (v) => v != null ? onRotacion(v) : null,
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 6),
           Text(
@@ -540,9 +525,7 @@ class _FilterDrop<T> extends StatelessWidget {
       height: 36,
       padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
-        color: isActive
-            ? AppColors.primary.withOpacity(0.1)
-            : Colors.grey[100],
+        color: isActive ? AppColors.primary.withOpacity(0.1) : Colors.grey[100],
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
             color: isActive
@@ -661,14 +644,11 @@ class _EppCard extends StatelessWidget {
                     ? Image.network(epp.fotoReferencia!, fit: BoxFit.cover,
                         errorBuilder: (_, __, ___) => _imgPlaceholder())
                     : _imgPlaceholder(),
-
-                // Badge estado activo/inactivo
                 Positioned(
-                  top: 8,
-                  right: 8,
+                  top: 8, right: 8,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 7, vertical: 3),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                     decoration: BoxDecoration(
                       color: epp.activo ? Colors.green : Colors.red,
                       borderRadius: BorderRadius.circular(10),
@@ -682,12 +662,9 @@ class _EppCard extends StatelessWidget {
                     ),
                   ),
                 ),
-
-                // Badge ficha PDF
                 if (epp.tieneFichaTecnica)
                   Positioned(
-                    top: 8,
-                    left: 8,
+                    top: 8, left: 8,
                     child: Container(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 6, vertical: 3),
@@ -730,14 +707,12 @@ class _EppCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: 6),
-
-                  // Badges de tipo, fabricante, color
                   Wrap(
                     spacing: 4,
                     runSpacing: 4,
                     children: [
-                      _SmallBadge(
-                          epp.fabricante, Colors.blueGrey),
+                      if (epp.fabricante.isNotEmpty)
+                        _SmallBadge(epp.fabricante, Colors.blueGrey),
                       _SmallBadge(
                           epp.tipoUso,
                           epp.tipoUso == 'DURADERO'
@@ -747,42 +722,28 @@ class _EppCard extends StatelessWidget {
                         _SmallBadge(epp.color!, Colors.purple),
                       if (epp.tieneTallas)
                         _SmallBadge(
-                            '${epp.tallasDisponibles.length} tallas',
-                            Colors.indigo),
+                            '${epp.tallasDisponibles.length} tallas', Colors.indigo),
+                      // Mostrar normas como chips pequeños
+                      if (epp.tieneNormas)
+                        _SmallBadge(
+                            '${epp.normasAplicables.length} norma(s)', Colors.green.shade700),
                     ],
                   ),
-                  const SizedBox(height: 6),
-
-                  if (epp.caracteristicas.isNotEmpty)
-                    Text(
-                      epp.caracteristicas,
-                      style:
-                          TextStyle(color: Colors.grey[600], fontSize: 11),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-
                   const Spacer(),
                   const Divider(height: 10),
-
-                  // Acciones
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      // Ver detalles
                       TextButton.icon(
                         icon: const Icon(Icons.info_outline, size: 15),
                         label: const Text('Detalle',
                             style: TextStyle(fontSize: 12)),
                         onPressed: onDetalle,
                         style: TextButton.styleFrom(
-                          padding:
-                              const EdgeInsets.symmetric(horizontal: 6),
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
                           foregroundColor: AppColors.info,
                         ),
                       ),
-
-                      // Editar + Eliminar
                       Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -799,9 +760,9 @@ class _EppCard extends StatelessWidget {
                           InkWell(
                             onTap: onDelete,
                             borderRadius: BorderRadius.circular(6),
-                            child: Padding(
-                              padding: const EdgeInsets.all(6),
-                              child: const Icon(Icons.delete_outline,
+                            child: const Padding(
+                              padding: EdgeInsets.all(6),
+                              child: Icon(Icons.delete_outline,
                                   size: 18, color: Colors.red),
                             ),
                           ),

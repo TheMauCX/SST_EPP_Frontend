@@ -1,7 +1,5 @@
-// ============================================================
-// trabajador_provider.dart  —  Sprint 4
-// CRUD completo con TrabajadorModel propio
-// ============================================================
+// trabajador_provider.dart — Sprint 6
+// CAMBIO: añade actualizarTrabajador (PUT /trabajadores/{id})
 
 import 'package:flutter/material.dart';
 import '../../data/models/trabajador_model.dart';
@@ -26,14 +24,13 @@ class TrabajadorProvider extends ChangeNotifier {
   TrabajadorModel? get ultimoCreado => _ultimoCreado;
   List<TrabajadorModel> get trabajadores => _trabajadores;
 
-  /// Carga la lista completa de trabajadores (para el Autocomplete)
   Future<void> cargarTrabajadores() async {
     _isLoading = true;
     notifyListeners();
     try {
       _trabajadores = await _repository.listarTrabajadores();
     } catch (_) {
-      // Silencioso; se mostrará la lista vacía
+      // Silencioso
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -57,13 +54,13 @@ class TrabajadorProvider extends ChangeNotifier {
 
     try {
       final dto = TrabajadorRequestDTO(
-        dni: dni.trim(),
-        nombres: nombres.trim(),
-        apellidos: apellidos.trim(),
+        dni: dni,
+        nombres: nombres,
+        apellidos: apellidos,
         areaId: areaId,
-        cargo: cargo?.trim(),
-        telefono: telefono?.trim(),
-        email: email?.trim(),
+        cargo: cargo?.isEmpty == true ? null : cargo,
+        telefono: telefono?.isEmpty == true ? null : telefono,
+        email: email?.isEmpty == true ? null : email,
         fechaIngreso: fechaIngreso != null
             ? '${fechaIngreso.year}-'
                 '${fechaIngreso.month.toString().padLeft(2, '0')}-'
@@ -84,6 +81,50 @@ class TrabajadorProvider extends ChangeNotifier {
     }
   }
 
+  /// Actualiza un trabajador existente.
+  /// PUT /api/v1/trabajadores/{id}
+  Future<bool> actualizarTrabajador({
+    required int id,
+    required String nombres,
+    required String apellidos,
+    required int areaId,
+    String? cargo,
+    String? telefono,
+    String? email,
+    DateTime? fechaIngreso,
+  }) async {
+    _isProcessing = true;
+    _errorMessage = null;
+    _successMessage = null;
+    notifyListeners();
+
+    try {
+      final body = <String, dynamic>{
+        'nombres': nombres,
+        'apellidos': apellidos,
+        'areaId': areaId,
+        if (cargo != null && cargo.isNotEmpty) 'cargo': cargo,
+        if (telefono != null && telefono.isNotEmpty) 'telefono': telefono,
+        if (email != null && email.isNotEmpty) 'email': email,
+        if (fechaIngreso != null)
+          'fechaIngreso':
+              '${fechaIngreso.year}-'
+              '${fechaIngreso.month.toString().padLeft(2, '0')}-'
+              '${fechaIngreso.day.toString().padLeft(2, '0')}',
+      };
+
+      await _repository.actualizarTrabajador(id, body);
+      _successMessage = 'Trabajador actualizado correctamente';
+      return true;
+    } catch (e) {
+      _errorMessage = _clean(e.toString());
+      return false;
+    } finally {
+      _isProcessing = false;
+      notifyListeners();
+    }
+  }
+
   void clearMessages() {
     _errorMessage = null;
     _successMessage = null;
@@ -91,9 +132,7 @@ class TrabajadorProvider extends ChangeNotifier {
   }
 
   String _clean(String e) {
-    final msg = e
-        .replaceAll('Exception: ', '')
-        .replaceAll('Error: ', '');
+    final msg = e.replaceAll('Exception: ', '').replaceAll('Error: ', '');
     if (msg.contains('409')) return 'Ya existe un trabajador con ese DNI';
     return msg;
   }

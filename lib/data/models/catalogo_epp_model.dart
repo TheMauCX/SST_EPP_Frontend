@@ -1,8 +1,11 @@
 // ============================================================
-// catalogo_epp_model.dart  —  Sprint 4e
-// NUEVO: cantidadMinima, cantidadMaxima (movidos desde inventario)
-// HU-17 (tallas y color)  |  HU-19 (ficha técnica PDF)
+// catalogo_epp_model.dart  —  Sprint 5
+// NUEVO: normasAplicables (List<NormaResumen>) desde backend.
+//        cantidadMinima, cantidadMaxima (desde Sprint 4e).
+// HU-17 (tallas y color)  |  HU-18 (normas)  |  HU-19 (ficha PDF)
 // ============================================================
+
+import 'norma_model.dart';
 
 class CatalogoTalla {
   final int tallaId;
@@ -69,9 +72,12 @@ class CatalogoEpp {
   // Sprint 4 — HU-19
   final String? fichaTecnicaPath;
 
-  // Sprint 4e — umbrales de stock (antes en inventario, ahora en catálogo)
+  // Sprint 4e — umbrales de stock
   final int? cantidadMinima;
   final int? cantidadMaxima;
+
+  // Sprint 5 — HU-18: Normas aplicables
+  final List<NormaModel> normasAplicables;
 
   const CatalogoEpp({
     this.eppId,
@@ -94,9 +100,11 @@ class CatalogoEpp {
     this.fichaTecnicaPath,
     this.cantidadMinima,
     this.cantidadMaxima,
+    this.normasAplicables = const [],
   });
 
   bool get tieneTallas => tallasDisponibles.isNotEmpty;
+  bool get tieneNormas => normasAplicables.isNotEmpty;
   bool get tieneFichaTecnica =>
       fichaTecnicaPath != null && fichaTecnicaPath!.isNotEmpty;
 
@@ -124,6 +132,9 @@ class CatalogoEpp {
       fichaTecnicaPath: json['fichaTecnicaPath'],
       cantidadMinima: json['cantidadMinima'],
       cantidadMaxima: json['cantidadMaxima'],
+      normasAplicables: (json['normasAplicables'] as List<dynamic>? ?? [])
+          .map((n) => NormaModel.fromJson(n as Map<String, dynamic>))
+          .toList(),
     );
   }
 
@@ -150,7 +161,10 @@ class CatalogoEpp {
         if (color != null && color!.isNotEmpty) 'color': color,
         if (tallasDisponibles.isNotEmpty)
           'tallaIds': tallasDisponibles.map((t) => t.tallaId).toList(),
-        // Umbrales de stock — Sprint 4e
+        // Normas (Sprint 5 — HU-18)
+        if (normasAplicables.isNotEmpty)
+          'normaIds': normasAplicables.map((n) => n.normaId).toList(),
+        // Umbrales de stock
         if (cantidadMinima != null) 'cantidadMinima': cantidadMinima,
         if (cantidadMaxima != null) 'cantidadMaxima': cantidadMaxima,
       };
@@ -180,6 +194,7 @@ class CatalogoEpp {
     String? fichaTecnicaPath,
     int? cantidadMinima,
     int? cantidadMaxima,
+    List<NormaModel>? normasAplicables,
   }) {
     return CatalogoEpp(
       eppId: eppId ?? this.eppId,
@@ -203,6 +218,7 @@ class CatalogoEpp {
       fichaTecnicaPath: fichaTecnicaPath ?? this.fichaTecnicaPath,
       cantidadMinima: cantidadMinima ?? this.cantidadMinima,
       cantidadMaxima: cantidadMaxima ?? this.cantidadMaxima,
+      normasAplicables: normasAplicables ?? this.normasAplicables,
     );
   }
 }

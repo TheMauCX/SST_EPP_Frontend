@@ -1,21 +1,29 @@
 // ============================================================
-// registrar_trabajador_dialog.dart  —  Sprint 4
-// Usa TrabajadorProvider actualizado con TrabajadorModel.
-// Muestra el código QR generado automáticamente al crear.
+// registrar_trabajador_dialog.dart  —  Sprint 6
+// CAMBIO: acepta un TrabajadorModel opcional (trabajadorAEditar).
+//   Si se pasa, los campos se autorrellenan con sus datos actuales
+//   y el título cambia a "Editar Trabajador".
+//   Al guardar en modo edición llama a PUT /api/v1/trabajadores/{id}.
 // ============================================================
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/utils/validators.dart';
+import '../../../../data/models/trabajador_model.dart';
 import '../../../providers/trabajador_provider.dart';
 import '../../../widgets/custom_text_field.dart';
 import '../../../widgets/custom_button.dart';
 
 class RegistrarTrabajadorDialog extends StatefulWidget {
   final int areaId;
+  final TrabajadorModel? trabajadorAEditar; // null = crear, no null = editar
 
-  const RegistrarTrabajadorDialog({super.key, required this.areaId});
+  const RegistrarTrabajadorDialog({
+    super.key,
+    required this.areaId,
+    this.trabajadorAEditar,
+  });
 
   @override
   State<RegistrarTrabajadorDialog> createState() =>
@@ -25,13 +33,40 @@ class RegistrarTrabajadorDialog extends StatefulWidget {
 class _RegistrarTrabajadorDialogState
     extends State<RegistrarTrabajadorDialog> {
   final _formKey = GlobalKey<FormState>();
-  final _dniCtrl = TextEditingController();
-  final _nombresCtrl = TextEditingController();
-  final _apellidosCtrl = TextEditingController();
-  final _cargoCtrl = TextEditingController();
-  final _telefonoCtrl = TextEditingController();
-  final _emailCtrl = TextEditingController();
-  DateTime? _fechaIngreso = DateTime.now();
+  late final TextEditingController _dniCtrl;
+  late final TextEditingController _nombresCtrl;
+  late final TextEditingController _apellidosCtrl;
+  late final TextEditingController _cargoCtrl;
+  late final TextEditingController _telefonoCtrl;
+  late final TextEditingController _emailCtrl;
+  DateTime? _fechaIngreso;
+
+  bool get _esEdicion => widget.trabajadorAEditar != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final t = widget.trabajadorAEditar;
+
+    // Si es edición, pre-rellenar con los datos existentes
+    _dniCtrl = TextEditingController(text: t?.dni ?? '');
+    _nombresCtrl = TextEditingController(text: t?.nombres ?? '');
+    _apellidosCtrl = TextEditingController(text: t?.apellidos ?? '');
+    _cargoCtrl = TextEditingController(text: t?.cargo ?? '');
+    _telefonoCtrl = TextEditingController(text: t?.telefono ?? '');
+    _emailCtrl = TextEditingController(text: t?.email ?? '');
+
+    // Parsear fecha de ingreso si existe
+    if (t?.fechaIngreso != null) {
+      try {
+        _fechaIngreso = DateTime.parse(t!.fechaIngreso!);
+      } catch (_) {
+        _fechaIngreso = DateTime.now();
+      }
+    } else {
+      _fechaIngreso = _esEdicion ? null : DateTime.now();
+    }
+  }
 
   @override
   void dispose() {
@@ -48,26 +83,40 @@ class _RegistrarTrabajadorDialogState
     if (!_formKey.currentState!.validate()) return;
 
     final provider = context.read<TrabajadorProvider>();
-    final ok = await provider.crearTrabajador(
-      dni: _dniCtrl.text.trim(),
-      nombres: _nombresCtrl.text.trim(),
-      apellidos: _apellidosCtrl.text.trim(),
-      areaId: widget.areaId,
-      cargo: _cargoCtrl.text.trim(),
-      telefono: _telefonoCtrl.text.trim(),
-      email: _emailCtrl.text.trim(),
-      fechaIngreso: _fechaIngreso,
-    );
+    bool ok;
+
+    if (_esEdicion) {
+      ok = await provider.actualizarTrabajador(
+        id: widget.trabajadorAEditar!.trabajadorId,
+        nombres: _nombresCtrl.text.trim(),
+        apellidos: _apellidosCtrl.text.trim(),
+        areaId: widget.areaId,
+        cargo: _cargoCtrl.text.trim(),
+        telefono: _telefonoCtrl.text.trim(),
+        email: _emailCtrl.text.trim(),
+        fechaIngreso: _fechaIngreso,
+      );
+    } else {
+      ok = await provider.crearTrabajador(
+        dni: _dniCtrl.text.trim(),
+        nombres: _nombresCtrl.text.trim(),
+        apellidos: _apellidosCtrl.text.trim(),
+        areaId: widget.areaId,
+        cargo: _cargoCtrl.text.trim(),
+        telefono: _telefonoCtrl.text.trim(),
+        email: _emailCtrl.text.trim(),
+        fechaIngreso: _fechaIngreso,
+      );
+    }
 
     if (!mounted) return;
 
     if (ok) {
-      final creado = provider.ultimoCreado;
       Navigator.pop(context, true);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(
-          creado != null
-              ? '${creado.nombreCompleto} registrado · QR: ${creado.codigoQrPhotocheck ?? "generado"}'
+          _esEdicion
+              ? 'Trabajador actualizado correctamente'
               : provider.successMessage ?? 'Trabajador registrado',
         ),
         backgroundColor: AppColors.success,
@@ -75,7 +124,7 @@ class _RegistrarTrabajadorDialogState
       ));
     } else {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(provider.errorMessage ?? 'Error al registrar'),
+        content: Text(provider.errorMessage ?? 'Error al guardar'),
         backgroundColor: AppColors.error,
         behavior: SnackBarBehavior.floating,
       ));
@@ -98,81 +147,115 @@ class _RegistrarTrabajadorDialogState
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // Encabezado
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: AppColors.info.withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Icon(Icons.person_add,
-                          color: AppColors.info),
+                Row(children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: (_esEdicion ? AppColors.warning : AppColors.info)
+                          .withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(8),
                     ),
-                    const SizedBox(width: 12),
-                    const Text(
-                      'Agregar Nuevo Trabajador',
-                      style: TextStyle(
-                          fontSize: 20, fontWeight: FontWeight.bold),
+                    child: Icon(
+                      _esEdicion ? Icons.edit : Icons.person_add,
+                      color: _esEdicion ? AppColors.warning : AppColors.info,
                     ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 12),
+                  Text(
+                    _esEdicion ? 'Editar Trabajador' : 'Agregar Nuevo Trabajador',
+                    style: const TextStyle(
+                        fontSize: 20, fontWeight: FontWeight.bold),
+                  ),
+                ]),
                 const SizedBox(height: 8),
                 Text(
-                  'Se generará automáticamente un código QR para el photocheck.',
-                  style:
-                      TextStyle(fontSize: 13, color: Colors.grey[600]),
+                  _esEdicion
+                      ? 'Modifica los datos del trabajador.'
+                      : 'Se generará automáticamente un código QR para el photocheck.',
+                  style: TextStyle(fontSize: 13, color: Colors.grey[600]),
                 ),
                 const Divider(height: 24),
 
-                // DNI y fecha
+                // DNI (solo en creación) + fecha
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
-                      child: CustomTextField(
-                        controller: _dniCtrl,
-                        label: 'DNI *',
-                        hint: '8 dígitos',
-                        keyboardType: TextInputType.number,
-                        prefixIcon: const Icon(Icons.badge_outlined),
-                        validator: Validators.dni,
-                      ),
+                      child: _esEdicion
+                          // En edición: DNI no editable, solo informativo
+                          ? Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('DNI',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodyMedium
+                                        ?.copyWith(
+                                            fontWeight: FontWeight.w500)),
+                                const SizedBox(height: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 12, vertical: 16),
+                                  decoration: BoxDecoration(
+                                    color: Colors.grey[100],
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                        color: AppColors.border),
+                                  ),
+                                  child: Row(children: [
+                                    const Icon(Icons.badge_outlined,
+                                        size: 18, color: Colors.grey),
+                                    const SizedBox(width: 10),
+                                    Text(_dniCtrl.text,
+                                        style: const TextStyle(fontSize: 15)),
+                                  ]),
+                                ),
+                              ],
+                            )
+                          : CustomTextField(
+                              controller: _dniCtrl,
+                              label: 'DNI *',
+                              hint: '8 dígitos',
+                              keyboardType: TextInputType.number,
+                              prefixIcon:
+                                  const Icon(Icons.badge_outlined),
+                              validator: Validators.dni,
+                            ),
                     ),
                     const SizedBox(width: 16),
-                    Expanded(child: _DatePicker(
-                      label: 'Fecha de Ingreso',
-                      value: _fechaIngreso,
-                      onChanged: (d) => setState(() => _fechaIngreso = d),
-                    )),
+                    Expanded(
+                      child: _DatePicker(
+                        label: 'Fecha de Ingreso',
+                        value: _fechaIngreso,
+                        onChanged: (d) =>
+                            setState(() => _fechaIngreso = d),
+                      ),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 16),
 
                 // Nombres y apellidos
-                Row(
-                  children: [
-                    Expanded(
-                      child: CustomTextField(
-                        controller: _nombresCtrl,
-                        label: 'Nombres *',
-                        prefixIcon: const Icon(Icons.person_outline),
-                        validator: (v) =>
-                            Validators.required(v, 'Nombres'),
-                      ),
+                Row(children: [
+                  Expanded(
+                    child: CustomTextField(
+                      controller: _nombresCtrl,
+                      label: 'Nombres *',
+                      prefixIcon: const Icon(Icons.person_outline),
+                      validator: (v) => Validators.required(v, 'Nombres'),
                     ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: CustomTextField(
-                        controller: _apellidosCtrl,
-                        label: 'Apellidos *',
-                        prefixIcon: const Icon(Icons.person_outline),
-                        validator: (v) =>
-                            Validators.required(v, 'Apellidos'),
-                      ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: CustomTextField(
+                      controller: _apellidosCtrl,
+                      label: 'Apellidos *',
+                      prefixIcon: const Icon(Icons.person_outline),
+                      validator: (v) =>
+                          Validators.required(v, 'Apellidos'),
                     ),
-                  ],
-                ),
+                  ),
+                ]),
                 const SizedBox(height: 16),
 
                 // Cargo
@@ -184,31 +267,29 @@ class _RegistrarTrabajadorDialogState
                 const SizedBox(height: 16),
 
                 // Teléfono y email
-                Row(
-                  children: [
-                    Expanded(
-                      child: CustomTextField(
-                        controller: _telefonoCtrl,
-                        label: 'Teléfono',
-                        keyboardType: TextInputType.phone,
-                        prefixIcon: const Icon(Icons.phone_outlined),
-                      ),
+                Row(children: [
+                  Expanded(
+                    child: CustomTextField(
+                      controller: _telefonoCtrl,
+                      label: 'Teléfono',
+                      keyboardType: TextInputType.phone,
+                      prefixIcon: const Icon(Icons.phone_outlined),
                     ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: CustomTextField(
-                        controller: _emailCtrl,
-                        label: 'Email',
-                        keyboardType: TextInputType.emailAddress,
-                        prefixIcon: const Icon(Icons.email_outlined),
-                        validator: (v) {
-                          if (v == null || v.isEmpty) return null;
-                          return Validators.email(v);
-                        },
-                      ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: CustomTextField(
+                      controller: _emailCtrl,
+                      label: 'Email',
+                      keyboardType: TextInputType.emailAddress,
+                      prefixIcon: const Icon(Icons.email_outlined),
+                      validator: (v) {
+                        if (v == null || v.isEmpty) return null;
+                        return Validators.email(v);
+                      },
                     ),
-                  ],
-                ),
+                  ),
+                ]),
                 const SizedBox(height: 32),
 
                 // Botones
@@ -222,12 +303,15 @@ class _RegistrarTrabajadorDialogState
                     const SizedBox(width: 12),
                     Consumer<TrabajadorProvider>(
                       builder: (_, p, __) => CustomButton(
-                        text: 'Registrar',
-                        icon: const Icon(Icons.save_alt),
+                        text: _esEdicion ? 'Actualizar' : 'Registrar',
+                        icon: Icon(
+                            _esEdicion ? Icons.save : Icons.save_alt),
                         isLoading: p.isProcessing,
                         onPressed: _submit,
                         fullWidth: false,
-                        backgroundColor: AppColors.primary,
+                        backgroundColor: _esEdicion
+                            ? AppColors.warning
+                            : AppColors.primary,
                       ),
                     ),
                   ],
@@ -241,7 +325,7 @@ class _RegistrarTrabajadorDialogState
   }
 }
 
-// ── Widget selector de fecha reutilizable ────────────────────
+// ── Selector de fecha ─────────────────────────────────────────
 
 class _DatePicker extends StatelessWidget {
   final String label;
@@ -281,19 +365,17 @@ class _DatePicker extends StatelessWidget {
               border: Border.all(color: AppColors.border),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Row(
-              children: [
-                const Icon(Icons.calendar_today_outlined,
-                    color: Colors.grey, size: 18),
-                const SizedBox(width: 10),
-                Text(
-                  value == null
-                      ? 'Seleccionar'
-                      : '${value!.day}/${value!.month}/${value!.year}',
-                  style: const TextStyle(fontSize: 15),
-                ),
-              ],
-            ),
+            child: Row(children: [
+              const Icon(Icons.calendar_today_outlined,
+                  color: Colors.grey, size: 18),
+              const SizedBox(width: 10),
+              Text(
+                value == null
+                    ? 'Seleccionar'
+                    : '${value!.day}/${value!.month}/${value!.year}',
+                style: const TextStyle(fontSize: 15),
+              ),
+            ]),
           ),
         ),
       ],

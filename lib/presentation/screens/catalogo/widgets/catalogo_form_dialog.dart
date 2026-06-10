@@ -1,9 +1,13 @@
 // ============================================================
-// catalogo_form_dialog.dart  —  Sprint 4e (backend-sync)
+// catalogo_form_dialog.dart  —  Sprint 5
 //
-// NUEVO: campos cantidadMinima y cantidadMaxima en el formulario.
-// Sprint 4b los movió de inventario → catálogo en el backend.
-// Se muestran en una sección "Umbrales de stock" junto a color y tallas.
+// CAMBIOS:
+//   • HU-18: selector de normas (chips, igual que tallas).
+//     Solo nombre del EPP es obligatorio; los demás campos
+//     son opcionales (se envían si tienen contenido).
+//   • Se reorganizan secciones para que sea más liviano.
+//   • Tallas: solo para DURADERO (igual que antes).
+//   • Normas: para cualquier tipo de EPP.
 // ============================================================
 
 import 'package:flutter/material.dart';
@@ -11,8 +15,10 @@ import 'package:provider/provider.dart';
 import 'package:file_picker/file_picker.dart';
 import '../../../../data/models/catalogo_epp_model.dart';
 import '../../../../data/models/talla_model.dart';
+import '../../../../data/models/norma_model.dart';
 import '../../../providers/catalogo_provider.dart';
 import '../../../providers/talla_provider.dart';
+import '../../../providers/norma_provider.dart';
 import '../../../widgets/custom_text_field.dart';
 
 class CatalogoFormDialog extends StatefulWidget {
@@ -31,15 +37,12 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
   late TextEditingController _nombreCtrl;
   late TextEditingController _caracteristicasCtrl;
   late TextEditingController _fabricanteCtrl;
-  late TextEditingController _normasCtrl;
   late TextEditingController _usoFabCtrl;
   late TextEditingController _usoOpCtrl;
   late TextEditingController _mantCtrl;
   late TextEditingController _almCtrl;
   late TextEditingController _cambioCtrl;
   late TextEditingController _colorCtrl;
-
-  // ── NUEVO: umbrales de stock ─────────────────────────────
   late TextEditingController _cantMinCtrl;
   late TextEditingController _cantMaxCtrl;
 
@@ -48,8 +51,11 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
   bool _activo = true;
   bool _isSaving = false;
 
-  // Tallas seleccionadas (IDs de la BD)
+  // Tallas seleccionadas (IDs)
   final Set<int> _tallasSeleccionadas = {};
+
+  // Normas seleccionadas (IDs)
+  final Set<int> _normasSeleccionadas = {};
 
   // Archivos
   PlatformFile? _imagenSeleccionada;
@@ -61,23 +67,14 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
     final e = widget.eppToEdit;
 
     _nombreCtrl = TextEditingController(text: e?.nombreEpp ?? '');
-    _caracteristicasCtrl =
-        TextEditingController(text: e?.caracteristicas ?? '');
+    _caracteristicasCtrl = TextEditingController(text: e?.caracteristicas ?? '');
     _fabricanteCtrl = TextEditingController(text: e?.fabricante ?? '');
-    _normasCtrl = TextEditingController(text: e?.aprobacionesNormas ?? '');
-    _usoFabCtrl =
-        TextEditingController(text: e?.tiempoUsoFabricante ?? '');
-    _usoOpCtrl =
-        TextEditingController(text: e?.tiempoUsoOperacion ?? '');
-    _mantCtrl = TextEditingController(
-        text: e?.condicionesMantenimiento ?? '');
-    _almCtrl = TextEditingController(
-        text: e?.condicionesAlmacenamiento ?? '');
-    _cambioCtrl = TextEditingController(
-        text: e?.condicionesCambioPrematuro ?? '');
+    _usoFabCtrl = TextEditingController(text: e?.tiempoUsoFabricante ?? '');
+    _usoOpCtrl = TextEditingController(text: e?.tiempoUsoOperacion ?? '');
+    _mantCtrl = TextEditingController(text: e?.condicionesMantenimiento ?? '');
+    _almCtrl = TextEditingController(text: e?.condicionesAlmacenamiento ?? '');
+    _cambioCtrl = TextEditingController(text: e?.condicionesCambioPrematuro ?? '');
     _colorCtrl = TextEditingController(text: e?.color ?? '');
-
-    // Umbrales de stock — leer del EPP si existe
     _cantMinCtrl = TextEditingController(
         text: e?.cantidadMinima != null ? '${e!.cantidadMinima}' : '');
     _cantMaxCtrl = TextEditingController(
@@ -86,44 +83,31 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
     _tipoUso = e?.tipoUso ?? 'DURADERO';
     _activo = e?.activo ?? true;
 
-    // Pre-seleccionar tallas existentes del EPP
     if (e != null) {
-      _tallasSeleccionadas
-          .addAll(e.tallasDisponibles.map((t) => t.tallaId));
+      _tallasSeleccionadas.addAll(e.tallasDisponibles.map((t) => t.tallaId));
+      _normasSeleccionadas.addAll(e.normasAplicables.map((n) => n.normaId));
     }
 
-    // Cargar tallas desde la BD
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<TallaProvider>().cargarTallas();
+      context.read<NormaProvider>().cargarNormas();
     });
   }
 
   @override
   void dispose() {
     for (final c in [
-      _nombreCtrl,
-      _caracteristicasCtrl,
-      _fabricanteCtrl,
-      _normasCtrl,
-      _usoFabCtrl,
-      _usoOpCtrl,
-      _mantCtrl,
-      _almCtrl,
-      _cambioCtrl,
-      _colorCtrl,
-      _cantMinCtrl,
-      _cantMaxCtrl,
+      _nombreCtrl, _caracteristicasCtrl, _fabricanteCtrl,
+      _usoFabCtrl, _usoOpCtrl, _mantCtrl, _almCtrl,
+      _cambioCtrl, _colorCtrl, _cantMinCtrl, _cantMaxCtrl,
     ]) {
       c.dispose();
     }
     super.dispose();
   }
 
-  // ── Selección de archivos ─────────────────────────────────
-
   Future<void> _seleccionarImagen() async {
-    final r =
-        await FilePicker.pickFiles(type: FileType.image, withData: true);
+    final r = await FilePicker.pickFiles(type: FileType.image, withData: true);
     if (r != null) setState(() => _imagenSeleccionada = r.files.first);
   }
 
@@ -151,40 +135,46 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
     ));
   }
 
-  // ── Submit ────────────────────────────────────────────────
-
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
 
-    // Validación cruzada min/max
     final minVal = int.tryParse(_cantMinCtrl.text.trim());
     final maxVal = int.tryParse(_cantMaxCtrl.text.trim());
     if (minVal != null && maxVal != null && maxVal < minVal) {
-      _snack('La cantidad máxima debe ser mayor o igual a la mínima',
-          error: true);
+      _snack('La cantidad máxima debe ser ≥ a la mínima', error: true);
       return;
     }
 
     setState(() => _isSaving = true);
 
-    // Solo incluir tallaIds cuando el tipo es DURADERO
-    final tallaIds =
-        _tipoUso == 'DURADERO' ? _tallasSeleccionadas : <int>{};
-
+    // Tallas (solo DURADERO)
+    final tallaIds = _tipoUso == 'DURADERO' ? _tallasSeleccionadas : <int>{};
+    final tallaProvider = context.read<TallaProvider>();
     final tallas = tallaIds.map((id) {
-      final tallaProvider = context.read<TallaProvider>();
       final t = tallaProvider.tallas.firstWhere(
           (t) => t.tallaId == id,
           orElse: () => TallaModel(tallaId: id, nombre: '$id'));
       return CatalogoTalla(tallaId: t.tallaId, nombre: t.nombre);
     }).toList();
 
+    // Normas
+    final normaProvider = context.read<NormaProvider>();
+    final normas = _normasSeleccionadas.map((id) {
+      return normaProvider.normas.firstWhere(
+        (n) => n.normaId == id,
+        orElse: () => NormaModel(
+          normaId: id, codigo: '$id', nombreCorto: '$id',
+          organismo: 'OTRO', categoria: 'MULTIPLE', activo: true,
+        ),
+      );
+    }).toList();
+
     final eppData = CatalogoEpp(
       eppId: widget.eppToEdit?.eppId,
       nombreEpp: _nombreCtrl.text.trim(),
+      // Campos opcionales — se envían si tienen contenido
       caracteristicas: _caracteristicasCtrl.text.trim(),
       fabricante: _fabricanteCtrl.text.trim(),
-      aprobacionesNormas: _normasCtrl.text.trim(),
       tiempoUsoFabricante: _usoFabCtrl.text.trim(),
       tiempoUsoOperacion: _usoOpCtrl.text.trim(),
       condicionesMantenimiento: _mantCtrl.text.trim(),
@@ -195,6 +185,7 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
       fotoReferencia: widget.eppToEdit?.fotoReferencia,
       color: _colorCtrl.text.trim().isEmpty ? null : _colorCtrl.text.trim(),
       tallasDisponibles: tallas,
+      normasAplicables: normas,
       cantidadMinima: minVal,
       cantidadMaxima: maxVal,
     );
@@ -218,7 +209,6 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
       eppIdResultante = eppData.eppId;
     }
 
-    // Si hay PDF seleccionado y la operación fue exitosa, subirlo ahora
     if (ok && _pdfSeleccionado != null && eppIdResultante != null) {
       final pdfOk = await provider.subirFichaTecnica(
         eppIdResultante,
@@ -226,10 +216,8 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
         _pdfSeleccionado!.name,
       );
       if (!pdfOk && mounted) {
-        _snack(
-          'EPP guardado, pero el PDF no se pudo subir: ${provider.errorMessage}',
-          error: true,
-        );
+        _snack('EPP guardado, pero el PDF falló: ${provider.errorMessage}',
+            error: true);
       }
     }
 
@@ -243,16 +231,13 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
     }
   }
 
-  // ── Build ─────────────────────────────────────────────────
-
   @override
   Widget build(BuildContext context) {
     final isEdit = widget.eppToEdit != null;
     final isMobile = MediaQuery.of(context).size.width < 600;
 
     return Dialog(
-      shape:
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       insetPadding: EdgeInsets.symmetric(
         horizontal: isMobile ? 12 : 40,
         vertical: isMobile ? 16 : 40,
@@ -263,11 +248,9 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
           mainAxisSize: MainAxisSize.min,
           children: [
             _Header(
-                isEdit: isEdit,
-                onClose: _isSaving
-                    ? null
-                    : () => Navigator.pop(context)),
-
+              isEdit: isEdit,
+              onClose: _isSaving ? null : () => Navigator.pop(context),
+            ),
             Flexible(
               child: SingleChildScrollView(
                 padding: EdgeInsets.all(isMobile ? 16 : 24),
@@ -276,7 +259,7 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Imagen + campos básicos
+                      // ── Imagen + campos básicos ──────────────────
                       isMobile
                           ? Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -304,25 +287,22 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
                                 Expanded(child: _camposBasicos()),
                               ],
                             ),
-
                       const SizedBox(height: 16),
 
-                      // Color (siempre visible)
+                      // ── Color ────────────────────────────────────
                       CustomTextField(
                         controller: _colorCtrl,
                         label: 'Color (opcional)',
                         hint: 'Ej: Naranja fluorescente',
-                        prefixIcon:
-                            const Icon(Icons.palette_outlined),
+                        prefixIcon: const Icon(Icons.palette_outlined),
                       ),
                       const SizedBox(height: 14),
 
-                      // ── NUEVO: Umbrales de stock ──────────────────
+                      // ── Umbrales de stock ────────────────────────
                       _SeccionLabel(
                         icon: Icons.inventory_outlined,
                         label: 'Umbrales de stock',
-                        sublabel:
-                            '(alertas de stock bajo para este EPP)',
+                        sublabel: '(alertas de stock bajo)',
                       ),
                       const SizedBox(height: 8),
                       Row(
@@ -330,23 +310,18 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
                           Expanded(
                             child: TextFormField(
                               controller: _cantMinCtrl,
-                              decoration: InputDecoration(
+                              decoration: const InputDecoration(
                                 labelText: 'Cantidad mínima',
                                 hintText: 'Ej: 10',
-                                border: const OutlineInputBorder(),
-                                prefixIcon: const Icon(
-                                    Icons.remove_circle_outline,
+                                border: OutlineInputBorder(),
+                                prefixIcon: Icon(Icons.remove_circle_outline,
                                     color: Colors.orange),
-                                helperText:
-                                    'Activa la alerta de stock bajo',
                               ),
                               keyboardType: TextInputType.number,
                               validator: (v) {
                                 if (v != null && v.isNotEmpty) {
-                                  if (int.tryParse(v) == null)
-                                    return 'Número inválido';
-                                  if (int.parse(v) < 0)
-                                    return 'Debe ser ≥ 0';
+                                  if (int.tryParse(v) == null) return 'Número inválido';
+                                  if (int.parse(v) < 0) return 'Debe ser ≥ 0';
                                 }
                                 return null;
                               },
@@ -356,23 +331,18 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
                           Expanded(
                             child: TextFormField(
                               controller: _cantMaxCtrl,
-                              decoration: InputDecoration(
+                              decoration: const InputDecoration(
                                 labelText: 'Cantidad máxima',
                                 hintText: 'Ej: 100',
-                                border: const OutlineInputBorder(),
-                                prefixIcon: const Icon(
-                                    Icons.add_circle_outline,
+                                border: OutlineInputBorder(),
+                                prefixIcon: Icon(Icons.add_circle_outline,
                                     color: Colors.green),
-                                helperText:
-                                    'Para calcular % de stock (opcional)',
                               ),
                               keyboardType: TextInputType.number,
                               validator: (v) {
                                 if (v != null && v.isNotEmpty) {
-                                  if (int.tryParse(v) == null)
-                                    return 'Número inválido';
-                                  if (int.parse(v) < 0)
-                                    return 'Debe ser ≥ 0';
+                                  if (int.tryParse(v) == null) return 'Número inválido';
+                                  if (int.parse(v) < 0) return 'Debe ser ≥ 0';
                                 }
                                 return null;
                               },
@@ -382,7 +352,7 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
                       ),
                       const SizedBox(height: 14),
 
-                      // Tallas — SOLO para DURADERO
+                      // ── Tallas — SOLO para DURADERO ──────────────
                       AnimatedSize(
                         duration: const Duration(milliseconds: 250),
                         curve: Curves.easeInOut,
@@ -396,37 +366,38 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
                             : const SizedBox.shrink(),
                       ),
 
+                      // ── Normas — HU-18 ────────────────────────────
+                      _NormasSection(
+                        normasSeleccionadas: _normasSeleccionadas,
+                        onToggle: (id, sel) => setState(() => sel
+                            ? _normasSeleccionadas.add(id)
+                            : _normasSeleccionadas.remove(id)),
+                      ),
                       const SizedBox(height: 12),
+
+                      // ── Ficha técnica PDF ─────────────────────────
                       const Divider(),
                       Padding(
-                        padding:
-                            const EdgeInsets.symmetric(vertical: 6),
+                        padding: const EdgeInsets.symmetric(vertical: 6),
                         child: Text(
                           'Ficha técnica',
                           style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
-                            color: Colors.grey[700],
-                          ),
+                              fontWeight: FontWeight.w600,
+                              fontSize: 13,
+                              color: Colors.grey[700]),
                         ),
                       ),
-
-                      // Campos técnicos
                       ..._camposTecnicos(isMobile),
                       const SizedBox(height: 12),
-
-                      // Ficha técnica PDF
                       _FichaTecnicaSection(
                         pdfSeleccionado: _pdfSeleccionado,
-                        fichaExistente:
-                            widget.eppToEdit?.fichaTecnicaPath,
+                        fichaExistente: widget.eppToEdit?.fichaTecnicaPath,
                         isEdit: isEdit,
                         onSeleccionar: _seleccionarPdf,
-                        onQuitar: () =>
-                            setState(() => _pdfSeleccionado = null),
+                        onQuitar: () => setState(() => _pdfSeleccionado = null),
                       ),
 
-                      // Switch activo (solo en edición)
+                      // ── Switch activo (solo edición) ─────────────
                       if (isEdit) ...[
                         const SizedBox(height: 8),
                         SwitchListTile(
@@ -436,8 +407,7 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
                               ? 'Visible en inventario y entregas'
                               : 'Desactivado — no aparece en listados'),
                           value: _activo,
-                          onChanged: (v) =>
-                              setState(() => _activo = v),
+                          onChanged: (v) => setState(() => _activo = v),
                         ),
                       ],
                     ],
@@ -445,7 +415,6 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
                 ),
               ),
             ),
-
             _Footer(
               isEdit: isEdit,
               isSaving: _isSaving,
@@ -458,48 +427,39 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
     );
   }
 
-  // ── Helpers de campos ─────────────────────────────────────
+  // ── Campos básicos (nombre, tipo, fabricante) ─────────────
 
   Widget _camposBasicos() {
     return Column(
       children: [
+        // Solo nombre es OBLIGATORIO
         CustomTextField(
           controller: _nombreCtrl,
           label: 'Nombre del EPP *',
           validator: (v) =>
-              (v == null || v.isEmpty) ? 'Campo requerido' : null,
+              (v == null || v.trim().isEmpty) ? 'El nombre es obligatorio' : null,
         ),
         const SizedBox(height: 10),
         DropdownButtonFormField<String>(
           value: _tipoUso,
           decoration: const InputDecoration(
-            labelText: 'Tipo de Uso *',
+            labelText: 'Tipo de Uso',
             border: OutlineInputBorder(),
           ),
           items: const [
-            DropdownMenuItem(
-                value: 'DURADERO', child: Text('DURADERO')),
-            DropdownMenuItem(
-                value: 'CONSUMIBLE', child: Text('CONSUMIBLE')),
+            DropdownMenuItem(value: 'DURADERO', child: Text('DURADERO')),
+            DropdownMenuItem(value: 'CONSUMIBLE', child: Text('CONSUMIBLE')),
           ],
           onChanged: (v) => setState(() {
             _tipoUso = v!;
-            if (_tipoUso == 'CONSUMIBLE') {
-              _tallasSeleccionadas.clear();
-            }
+            if (_tipoUso == 'CONSUMIBLE') _tallasSeleccionadas.clear();
           }),
         ),
         const SizedBox(height: 10),
+        // Fabricante: opcional
         CustomTextField(
           controller: _fabricanteCtrl,
-          label: 'Fabricante *',
-          validator: (v) =>
-              (v == null || v.isEmpty) ? 'Campo requerido' : null,
-        ),
-        const SizedBox(height: 10),
-        CustomTextField(
-          controller: _normasCtrl,
-          label: 'Normas / Aprobaciones',
+          label: 'Fabricante (opcional)',
         ),
       ],
     );
@@ -507,12 +467,12 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
 
   List<Widget> _camposTecnicos(bool isMobile) {
     final campos = [
-      (_caracteristicasCtrl, 'Características *', true),
-      (_usoFabCtrl, 'Vida útil (fabricante) *', true),
-      (_usoOpCtrl, 'Vida útil (operación) *', true),
-      (_mantCtrl, 'Condiciones de mantenimiento *', true),
-      (_almCtrl, 'Condiciones de almacenamiento *', true),
-      (_cambioCtrl, 'Condiciones cambio prematuro *', true),
+      (_caracteristicasCtrl, 'Características', false),
+      (_usoFabCtrl, 'Vida útil (fabricante)', false),
+      (_usoOpCtrl, 'Vida útil (operación)', false),
+      (_mantCtrl, 'Condiciones de mantenimiento', false),
+      (_almCtrl, 'Condiciones de almacenamiento', false),
+      (_cambioCtrl, 'Condiciones cambio prematuro', false),
     ];
 
     if (isMobile) {
@@ -522,11 +482,6 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
                 child: CustomTextField(
                   controller: c.$1,
                   label: c.$2,
-                  validator: c.$3
-                      ? (v) => (v == null || v.isEmpty)
-                          ? 'Requerido'
-                          : null
-                      : null,
                 ),
               ))
           .toList();
@@ -542,10 +497,6 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
             child: CustomTextField(
               controller: campos[i].$1,
               label: campos[i].$2,
-              validator: campos[i].$3
-                  ? (v) =>
-                      (v == null || v.isEmpty) ? 'Requerido' : null
-                  : null,
             ),
           ),
           if (right != null) ...[
@@ -554,10 +505,6 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
               child: CustomTextField(
                 controller: right.$1,
                 label: right.$2,
-                validator: right.$3
-                    ? (v) =>
-                        (v == null || v.isEmpty) ? 'Requerido' : null
-                    : null,
               ),
             ),
           ],
@@ -569,15 +516,147 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
   }
 }
 
-// ── Sección label ─────────────────────────────────────────────
+// ── Sección de normas (HU-18) ─────────────────────────────────
+
+class _NormasSection extends StatelessWidget {
+  final Set<int> normasSeleccionadas;
+  final void Function(int id, bool sel) onToggle;
+
+  const _NormasSection({
+    required this.normasSeleccionadas,
+    required this.onToggle,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Consumer<NormaProvider>(
+      builder: (_, provider, __) {
+        if (provider.isLoading) {
+          return const Padding(
+            padding: EdgeInsets.symmetric(vertical: 8),
+            child: Row(children: [
+              SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2)),
+              SizedBox(width: 10),
+              Text('Cargando normas…',
+                  style: TextStyle(color: Colors.grey)),
+            ]),
+          );
+        }
+        if (provider.normas.isEmpty) return const SizedBox.shrink();
+
+        // Agrupar por organismo para mejor UX
+        final Map<String, List<NormaModel>> porOrganismo = {};
+        for (final n in provider.normas) {
+          porOrganismo.putIfAbsent(n.organismo, () => []).add(n);
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _SeccionLabel(
+              icon: Icons.verified_outlined,
+              label: 'Normas aplicables (HU-18)',
+              sublabel: '(selección opcional — múltiple)',
+            ),
+            const SizedBox(height: 8),
+            ...porOrganismo.entries.map((entry) {
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      entry.key,
+                      style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.grey[600],
+                          letterSpacing: 0.5),
+                    ),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 7,
+                      runSpacing: 7,
+                      children: entry.value.map((norma) {
+                        final sel = normasSeleccionadas.contains(norma.normaId);
+                        final color = Color(norma.colorValue);
+                        return GestureDetector(
+                          onTap: () => onToggle(norma.normaId, !sel),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 150),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: sel ? color : Colors.white,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: sel ? color : Colors.grey.shade300,
+                                width: sel ? 2 : 1,
+                              ),
+                              boxShadow: sel
+                                  ? [BoxShadow(
+                                      color: color.withOpacity(0.3),
+                                      blurRadius: 4)]
+                                  : [],
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (norma.iconoUrl != null)
+                                  Padding(
+                                    padding: const EdgeInsets.only(right: 5),
+                                    child: Image.network(
+                                      norma.iconoUrl!,
+                                      width: 14,
+                                      height: 14,
+                                      errorBuilder: (_, __, ___) =>
+                                          const SizedBox.shrink(),
+                                    ),
+                                  ),
+                                Text(
+                                  norma.codigo,
+                                  style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 12,
+                                      color: sel ? Colors.white : Colors.black87),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ],
+                ),
+              );
+            }).toList(),
+            if (normasSeleccionadas.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                '${normasSeleccionadas.length} norma(s) seleccionada(s)',
+                style: const TextStyle(
+                    fontSize: 11, color: Colors.blue, fontWeight: FontWeight.w500),
+              ),
+            ],
+            const SizedBox(height: 4),
+          ],
+        );
+      },
+    );
+  }
+}
+
+// ── Sección de label ──────────────────────────────────────────
 
 class _SeccionLabel extends StatelessWidget {
   final IconData icon;
   final String label;
   final String? sublabel;
 
-  const _SeccionLabel(
-      {required this.icon, required this.label, this.sublabel});
+  const _SeccionLabel({required this.icon, required this.label, this.sublabel});
 
   @override
   Widget build(BuildContext context) {
@@ -585,8 +664,7 @@ class _SeccionLabel extends StatelessWidget {
       Icon(icon, size: 16, color: Colors.grey[600]),
       const SizedBox(width: 6),
       Text(label,
-          style: const TextStyle(
-              fontWeight: FontWeight.w600, fontSize: 13)),
+          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
       if (sublabel != null) ...[
         const SizedBox(width: 5),
         Text(sublabel!,
@@ -596,7 +674,7 @@ class _SeccionLabel extends StatelessWidget {
   }
 }
 
-// ── Subwidgets (idénticos al original) ───────────────────────
+// ── Subwidgets reutilizados ───────────────────────────────────
 
 class _Header extends StatelessWidget {
   final bool isEdit;
@@ -608,27 +686,20 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.fromLTRB(24, 20, 16, 16),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: Colors.grey.shade200)),
-      ),
+      decoration:
+          BoxDecoration(border: Border(bottom: BorderSide(color: Colors.grey.shade200))),
       child: Row(
         children: [
-          Icon(
-            isEdit ? Icons.edit_outlined : Icons.add_box_outlined,
-            color: Colors.blue[700],
-          ),
+          Icon(isEdit ? Icons.edit_outlined : Icons.add_box_outlined,
+              color: Colors.blue[700]),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
               isEdit ? 'Editar Ficha EPP' : 'Nuevo EPP en Catálogo',
-              style: const TextStyle(
-                  fontSize: 18, fontWeight: FontWeight.bold),
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
           ),
-          IconButton(
-            icon: const Icon(Icons.close),
-            onPressed: onClose,
-          ),
+          IconButton(icon: const Icon(Icons.close), onPressed: onClose),
         ],
       ),
     );
@@ -652,16 +723,13 @@ class _Footer extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: Colors.grey.shade200)),
-      ),
+      decoration:
+          BoxDecoration(border: Border(top: BorderSide(color: Colors.grey.shade200))),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
           TextButton(
-            onPressed: isSaving ? null : onCancel,
-            child: const Text('Cancelar'),
-          ),
+              onPressed: isSaving ? null : onCancel, child: const Text('Cancelar')),
           const SizedBox(width: 12),
           FilledButton.icon(
             onPressed: isSaving ? null : onSubmit,
@@ -670,14 +738,11 @@ class _Footer extends StatelessWidget {
                     width: 16,
                     height: 16,
                     child: CircularProgressIndicator(
-                        strokeWidth: 2, color: Colors.white),
-                  )
+                        strokeWidth: 2, color: Colors.white))
                 : Icon(isEdit ? Icons.save : Icons.add),
             label: Text(isSaving
                 ? 'Guardando…'
-                : isEdit
-                    ? 'Actualizar'
-                    : 'Crear EPP'),
+                : isEdit ? 'Actualizar' : 'Crear EPP'),
           ),
         ],
       ),
@@ -690,23 +755,20 @@ class _ImagePicker extends StatelessWidget {
   final String? url;
   final VoidCallback onTap;
 
-  const _ImagePicker(
-      {required this.sel, required this.url, required this.onTap});
+  const _ImagePicker({required this.sel, required this.url, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
     Widget content;
     if (sel != null) {
       content = ClipRRect(
-        borderRadius: BorderRadius.circular(11),
-        child: Image.memory(sel!.bytes!, fit: BoxFit.cover),
-      );
+          borderRadius: BorderRadius.circular(11),
+          child: Image.memory(sel!.bytes!, fit: BoxFit.cover));
     } else if (url != null && url!.isNotEmpty) {
       content = ClipRRect(
-        borderRadius: BorderRadius.circular(11),
-        child: Image.network(url!, fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) => const _ImgPlaceholder()),
-      );
+          borderRadius: BorderRadius.circular(11),
+          child: Image.network(url!, fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => const _ImgPlaceholder()));
     } else {
       content = const _ImgPlaceholder();
     }
@@ -715,10 +777,9 @@ class _ImagePicker extends StatelessWidget {
       child: Container(
         width: 110, height: 110,
         decoration: BoxDecoration(
-          color: Colors.grey[100],
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.grey.shade300, width: 1.5),
-        ),
+            color: Colors.grey[100],
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: Colors.grey.shade300, width: 1.5)),
         child: content,
       ),
     );
@@ -742,8 +803,7 @@ class _TallasSection extends StatelessWidget {
   final Set<int> tallasSeleccionadas;
   final void Function(int id, bool sel) onToggle;
 
-  const _TallasSection(
-      {required this.tallasSeleccionadas, required this.onToggle});
+  const _TallasSection({required this.tallasSeleccionadas, required this.onToggle});
 
   @override
   Widget build(BuildContext context) {
@@ -758,8 +818,7 @@ class _TallasSection extends StatelessWidget {
                   height: 18,
                   child: CircularProgressIndicator(strokeWidth: 2)),
               SizedBox(width: 10),
-              Text('Cargando tallas…',
-                  style: TextStyle(color: Colors.grey)),
+              Text('Cargando tallas…', style: TextStyle(color: Colors.grey)),
             ]),
           );
         }
@@ -775,9 +834,8 @@ class _TallasSection extends StatelessWidget {
                       .bodyMedium
                       ?.copyWith(fontWeight: FontWeight.w500)),
               const SizedBox(width: 6),
-              Text('(deja vacío si el EPP no maneja tallas)',
-                  style: TextStyle(
-                      fontSize: 11, color: Colors.grey[500])),
+              Text('(deja vacío si no maneja tallas)',
+                  style: TextStyle(fontSize: 11, color: Colors.grey[500])),
             ]),
             const SizedBox(height: 8),
             Wrap(
@@ -789,20 +847,17 @@ class _TallasSection extends StatelessWidget {
                   label: Text(talla.nombre,
                       style: TextStyle(
                           fontSize: 12,
-                          fontWeight: sel
-                              ? FontWeight.bold
-                              : FontWeight.normal)),
+                          fontWeight: sel ? FontWeight.bold : FontWeight.normal)),
                   selected: sel,
                   onSelected: (v) => onToggle(talla.tallaId, v),
                   selectedColor: Colors.blue.withOpacity(0.15),
                   checkmarkColor: Colors.blue,
                   tooltip: talla.descripcion,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 2),
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
                 );
               }).toList(),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 14),
           ],
         );
       },
@@ -835,12 +890,10 @@ class _FichaTecnicaSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(children: [
-          const Icon(Icons.picture_as_pdf,
-              size: 16, color: Colors.blueGrey),
+          const Icon(Icons.picture_as_pdf, size: 16, color: Colors.blueGrey),
           const SizedBox(width: 6),
           const Text('Ficha técnica PDF',
-              style:
-                  TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
           const SizedBox(width: 6),
           Text('(solo .pdf · máx. 5 MB)',
               style: TextStyle(fontSize: 11, color: Colors.grey[500])),
@@ -849,14 +902,14 @@ class _FichaTecnicaSection extends StatelessWidget {
         if (tienePdfNuevo)
           _PdfTile(
             label: pdfSeleccionado!.name,
-            estado: _PdfEstado.listo,
+            esNuevo: true,
             onAccion: onQuitar,
             labelAccion: 'Quitar',
           )
         else if (tienePdfExistente)
           _PdfTile(
             label: 'Ficha cargada — toca para reemplazar',
-            estado: _PdfEstado.existente,
+            esNuevo: false,
             onAccion: onSeleccionar,
             labelAccion: 'Reemplazar',
           )
@@ -865,20 +918,17 @@ class _FichaTecnicaSection extends StatelessWidget {
             onTap: onSeleccionar,
             borderRadius: BorderRadius.circular(8),
             child: Container(
-              padding: const EdgeInsets.symmetric(
-                  horizontal: 12, vertical: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
               decoration: BoxDecoration(
                 color: Colors.grey[50],
                 border: Border.all(color: Colors.grey.shade300),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Row(children: [
-                Icon(Icons.upload_file,
-                    color: Colors.grey[400], size: 20),
+                Icon(Icons.upload_file, color: Colors.grey[400], size: 20),
                 const SizedBox(width: 10),
                 Text('Seleccionar archivo PDF…',
-                    style: TextStyle(
-                        fontSize: 13, color: Colors.grey[500])),
+                    style: TextStyle(fontSize: 13, color: Colors.grey[500])),
               ]),
             ),
           ),
@@ -887,40 +937,32 @@ class _FichaTecnicaSection extends StatelessWidget {
   }
 }
 
-enum _PdfEstado { listo, existente }
-
 class _PdfTile extends StatelessWidget {
   final String label;
-  final _PdfEstado estado;
+  final bool esNuevo;
   final VoidCallback onAccion;
   final String labelAccion;
 
   const _PdfTile({
     required this.label,
-    required this.estado,
+    required this.esNuevo,
     required this.onAccion,
     required this.labelAccion,
   });
 
   @override
   Widget build(BuildContext context) {
-    final isListo = estado == _PdfEstado.listo;
-    final color = isListo ? Colors.green : Colors.blue;
+    final color = esNuevo ? Colors.green : Colors.blue;
     return Container(
-      padding:
-          const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: color.withOpacity(0.05),
         border: Border.all(color: color.withOpacity(0.4)),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Row(children: [
-        Icon(
-            isListo
-                ? Icons.check_circle_outline
-                : Icons.picture_as_pdf,
-            color: color,
-            size: 18),
+        Icon(esNuevo ? Icons.check_circle_outline : Icons.picture_as_pdf,
+            color: color, size: 18),
         const SizedBox(width: 8),
         Expanded(
           child: Text(label,
@@ -931,9 +973,8 @@ class _PdfTile extends StatelessWidget {
           onPressed: onAccion,
           style: TextButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 8),
-              foregroundColor: isListo ? Colors.red : color),
-          child: Text(labelAccion,
-              style: const TextStyle(fontSize: 12)),
+              foregroundColor: esNuevo ? Colors.red : color),
+          child: Text(labelAccion, style: const TextStyle(fontSize: 12)),
         ),
       ]),
     );

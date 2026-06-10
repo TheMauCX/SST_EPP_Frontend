@@ -1,8 +1,15 @@
 // ============================================================
-// inventario_agrupado_model.dart  —  Sprint 4e
-// Mapea GET /api/v1/inventario-central/agrupado
-// Cada objeto agrupa registros con mismo (epp, proveedor, lote)
-// y lista detallesPorTalla con cantidad y precio por cada talla.
+// inventario_agrupado_model.dart  —  Sprint 6
+// CAMBIO: lógica de alertas de stock mejorada.
+//
+// Hay dos tipos de alerta:
+//   1. ALERTA POR TALLA (naranja): al menos UNA talla del lote
+//      tiene cantidadActual <= cantidadMinima del catálogo.
+//   2. ALERTA TOTAL (rojo): TODAS las tallas están en stock bajo,
+//      o el totalCantidad <= cantidadMinima (para EPPs sin talla).
+//
+// Esto permite identificar si el problema es puntual (una talla)
+// o generalizado (todo el lote).
 // ============================================================
 
 class DetalleTallaDTO {
@@ -33,6 +40,19 @@ class DetalleTallaDTO {
       );
 
   String get tallaDisplay => tallaNombre ?? 'Sin talla';
+
+  /// Indica si esta talla específica tiene stock bajo.
+  bool stockBajoPara(int? cantidadMinima) {
+    if (cantidadMinima == null) return false;
+    return cantidadActual <= cantidadMinima;
+  }
+}
+
+/// Tipo de alerta de stock para un lote agrupado.
+enum TipoAlertaStock {
+  ninguna,      // todo OK
+  tallaParcial, // al menos una talla con stock bajo (naranja)
+  total,        // todas las tallas con stock bajo o sin tallas (rojo)
 }
 
 class InventarioAgrupadoModel {
@@ -41,21 +61,18 @@ class InventarioAgrupadoModel {
   final String? tipoUso;
   final String? color;
 
-  // Clave de agrupación
   final String? lote;
   final String? proveedor;
   final String? fechaAdquisicion;
   final String? fechaVencimiento;
 
-  // Totales del grupo
   final int totalCantidad;
-
-  // Umbrales del catálogo
   final int? cantidadMinima;
   final int? cantidadMaxima;
+
+  /// Campo del backend (suma total vs mínimo). Se mantiene por compatibilidad.
   final bool necesitaReposicion;
 
-  // Detalle por talla
   final List<DetalleTallaDTO> detallesPorTalla;
 
   const InventarioAgrupadoModel({
@@ -76,15 +93,36 @@ class InventarioAgrupadoModel {
 
   bool get hayMultiplesTallas => detallesPorTalla.length > 1;
 
-  /// Precio unitario promedio (o el único si hay una sola talla)
   double? get costoPromedio {
     final costos =
         detallesPorTalla.where((d) => d.costoUnitario != null).toList();
     if (costos.isEmpty) return null;
-    final suma = costos.fold<double>(
-        0, (acc, d) => acc + (d.costoUnitario ?? 0));
+    final suma =
+        costos.fold<double>(0, (acc, d) => acc + (d.costoUnitario ?? 0));
     return suma / costos.length;
   }
+
+  /// Calcula el tipo de alerta considerando cada talla individualmente.
+  TipoAlertaStock get tipoAlerta {
+    if (cantidadMinima == null) return TipoAlertaStock.ninguna;
+
+    // EPP sin tallas → usa total
+    if (detallesPorTalla.isEmpty) {
+      return totalCantidad <= cantidadMinima!
+          ? TipoAlertaStock.total
+          : TipoAlertaStock.ninguna;
+    }
+
+    final bajoCuenta =
+        detallesPorTalla.where((d) => d.stockBajoPara(cantidadMinima)).length;
+
+    if (bajoCuenta == 0) return TipoAlertaStock.ninguna;
+    if (bajoCuenta == detallesPorTalla.length) return TipoAlertaStock.total;
+    return TipoAlertaStock.tallaParcial;
+  }
+
+  /// true si ALGUNA talla (o el total) necesita reposición.
+  bool get hayAlgunStockBajo => tipoAlerta != TipoAlertaStock.ninguna;
 
   factory InventarioAgrupadoModel.fromJson(Map<String, dynamic> json) {
     final detalles = (json['detallesPorTalla'] as List<dynamic>? ?? [])

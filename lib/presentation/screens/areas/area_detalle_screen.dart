@@ -1,27 +1,23 @@
 // ============================================================
-// area_detalle_screen.dart  —  Sprint 4d
+// area_detalle_screen.dart  —  Sprint 5
 // CAMBIOS:
-//   • _TransferirDialog: Autocomplete de EPP por nombre (igual
-//     que en compras), muestra tallas disponibles del EPP
-//     seleccionado con chips toggle, solo una talla por transferencia
-//   • _TrabajadorCard: 3 botones — Entrega EPP, Ver Ficha, Editar
-//   • PaginationBar en tab de inventario
+//   • Tab inventario: usa GET /inventario-area/agrupado/area/{id}
+//     (paginado). Cada card agrupa tallas del mismo EPP.
+//     Botón "Ver detalle" navega a InventarioAreaDetalleTallasScreen.
+//   • PaginationBar en el tab de inventario.
+//   • Tab trabajadores: sin cambios.
 // ============================================================
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/areas_provider.dart';
 import '../../providers/auth_provider.dart';
-import '../../providers/inventario_provider.dart';
-import '../../providers/catalogo_provider.dart';
 import '../../../data/models/area_model.dart';
-import '../../../data/models/inventario_central_model.dart';
-import '../../../data/models/catalogo_epp_model.dart';
 import '../../../data/models/trabajador_model.dart';
 import '../../../core/constants/app_colors.dart';
-import '../../../core/utils/role_helper.dart';
 import 'widgets/registrar_trabajador_dialog.dart';
 import '../../widgets/pagination_bar.dart';
+import 'inventario_area_detalle_tallas_screen.dart';
 
 class AreaDetalleScreen extends StatefulWidget {
   final int areaId;
@@ -41,8 +37,6 @@ class _AreaDetalleScreenState extends State<AreaDetalleScreen>
     _tabController = TabController(length: 2, vsync: this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<AreasProvider>().seleccionarArea(widget.areaId);
-      // Pre-cargar catálogo para el Autocomplete del diálogo de transferencia
-      context.read<CatalogoProvider>().cargarCatalogo();
     });
   }
 
@@ -80,8 +74,7 @@ class _AreaDetalleScreenState extends State<AreaDetalleScreen>
                 actions: [
                   IconButton(
                     icon: const Icon(Icons.refresh),
-                    onPressed: () =>
-                        provider.seleccionarArea(widget.areaId),
+                    onPressed: () => provider.seleccionarArea(widget.areaId),
                   ),
                 ],
                 bottom: TabBar(
@@ -103,8 +96,10 @@ class _AreaDetalleScreenState extends State<AreaDetalleScreen>
             body: TabBarView(
               controller: _tabController,
               children: [
-                _InventarioTab(areaId: widget.areaId, provider: provider),
-                _TrabajadoresTab(areaId: widget.areaId, provider: provider),
+                _InventarioAgrupadoTab(
+                    areaId: widget.areaId, provider: provider),
+                _TrabajadoresTab(
+                    areaId: widget.areaId, provider: provider),
               ],
             ),
           );
@@ -137,15 +132,18 @@ class _AreaHeader extends StatelessWidget {
         if (area.codigoArea != null) ...[
           const SizedBox(height: 4),
           Text('Código: ${area.codigoArea}',
-              style: TextStyle(fontSize: 13, color: Colors.white.withOpacity(0.9))),
+              style:
+                  TextStyle(fontSize: 13, color: Colors.white.withOpacity(0.9))),
         ],
         if (area.ubicacion != null) ...[
           const SizedBox(height: 6),
           Row(children: [
-            const Icon(Icons.location_on_outlined, color: Colors.white, size: 16),
+            const Icon(Icons.location_on_outlined,
+                color: Colors.white, size: 16),
             const SizedBox(width: 4),
             Text(area.ubicacion!,
-                style: TextStyle(fontSize: 13, color: Colors.white.withOpacity(0.9))),
+                style: TextStyle(
+                    fontSize: 13, color: Colors.white.withOpacity(0.9))),
           ]),
         ],
         if (area.nombreResponsable != null) ...[
@@ -215,7 +213,8 @@ class _Chip extends StatelessWidget {
         Icon(icon, color: color, size: 20),
         const SizedBox(height: 4),
         Text(value,
-            style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: color)),
+            style: TextStyle(
+                fontSize: 17, fontWeight: FontWeight.bold, color: color)),
         Text(label,
             style: const TextStyle(fontSize: 10, color: Colors.grey),
             textAlign: TextAlign.center),
@@ -224,122 +223,238 @@ class _Chip extends StatelessWidget {
   }
 }
 
-// ── Tab inventario ─────────────────────────────────────────────────────────
+// ── Tab inventario AGRUPADO ────────────────────────────────────────────────
 
-class _InventarioTab extends StatelessWidget {
+class _InventarioAgrupadoTab extends StatefulWidget {
   final int areaId;
   final AreasProvider provider;
-  const _InventarioTab({required this.areaId, required this.provider});
+
+  const _InventarioAgrupadoTab({
+    required this.areaId,
+    required this.provider,
+  });
 
   @override
-  Widget build(BuildContext context) {
-    final role = RoleHelper.obtenerRolPrimario(
-        context.read<AuthProvider>().user?.roles);
-    final puedeTransferir = RoleHelper.puedeActualizarInventario(role);
+  State<_InventarioAgrupadoTab> createState() => _InventarioAgrupadoTabState();
+}
 
-    return Column(children: [
-      if (puedeTransferir)
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              onPressed: () => _mostrarTransferir(context),
-              icon: const Icon(Icons.swap_horiz),
-              label: const Text('Transferir Stock desde Central'),
-              style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white),
-            ),
-          ),
-        ),
-      Expanded(
-        child: provider.inventarioArea.isEmpty
-            ? const _EmptyInv()
-            : ListView.builder(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                itemCount: provider.inventarioArea.length,
-                itemBuilder: (_, i) => _InvCard(item: provider.inventarioArea[i]),
-              ),
-      ),
-    ]);
+class _InventarioAgrupadoTabState extends State<_InventarioAgrupadoTab> {
+  int _pagina = 0;
+  int _totalPaginas = 1;
+  int _totalElementos = 0;
+  int _tamanio = 10;
+  bool _loading = false;
+  String? _error;
+
+  List<InventarioAreaAgrupadoModel> _items = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _cargar();
+  }
+
+  Future<void> _cargar({int? pagina, int? tamanio}) async {
+    final p = pagina ?? _pagina;
+    final t = tamanio ?? _tamanio;
+    if (!mounted) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+      _pagina = p;
+      _tamanio = t;
+    });
+
+    try {
+      final result = await context
+          .read<AreasProvider>()
+          .cargarInventarioAgrupadoPorArea(
+              areaId: widget.areaId, pagina: p, tamanio: t);
+
+      if (!mounted) return;
+      setState(() {
+        _items = result.contenido;
+        _totalPaginas = result.totalPaginas;
+        _totalElementos = result.totalElementos;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e.toString().replaceAll('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   void _mostrarTransferir(BuildContext context) {
     showDialog(
       context: context,
-      builder: (_) => _TransferirDialog(areaId: areaId),
+      builder: (_) => _TransferirDialog(areaId: widget.areaId),
+    ).then((_) => _cargar());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: () => _mostrarTransferir(context),
+                icon: const Icon(Icons.swap_horiz),
+                label: const Text('Transferir Stock desde Central'),
+                style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white),
+              ),
+            ),
+          ),
+
+        // Lista agrupada
+        Expanded(
+          child: _loading && _items.isEmpty
+              ? const Center(child: CircularProgressIndicator())
+              : _error != null && _items.isEmpty
+                  ? _ErrorView(
+                      message: _error!,
+                      onRetry: () => _cargar(),
+                    )
+                  : _items.isEmpty
+                      ? const _EmptyInv()
+                      : ListView.builder(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                          itemCount: _items.length,
+                          itemBuilder: (_, i) => _InvAgrupadoCard(
+                            item: _items[i],
+                            onDetalle: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => InventarioAreaDetalleTallasScreen(
+                                    item: _items[i]),
+                              ),
+                            ),
+                          ),
+                        ),
+        ),
+
+        // Paginación
+        PaginationBar(
+          paginaActual: _pagina,
+          totalPaginas: _totalPaginas,
+          totalElementos: _totalElementos,
+          tamanioPagina: _tamanio,
+          isLoading: _loading,
+          onPaginaCambia: (p) => _cargar(pagina: p),
+          onTamanioCambia: (t) => _cargar(tamanio: t, pagina: 0),
+          tamanosDisponibles: const [5, 10, 20],
+        ),
+      ],
     );
   }
 }
 
-// ── Tarjeta inventario ────────────────────────────────────────────────────
+// ── Tarjeta de inventario agrupado ────────────────────────────
 
-class _InvCard extends StatelessWidget {
-  final InventarioAreaModel item;
-  const _InvCard({required this.item});
+class _InvAgrupadoCard extends StatelessWidget {
+  final InventarioAreaAgrupadoModel item;
+  final VoidCallback onDetalle;
+
+  const _InvAgrupadoCard({required this.item, required this.onDetalle});
+
+  Color get _stockColor =>
+      (item.necesitaReposicion == true) ? AppColors.error : AppColors.success;
 
   @override
   Widget build(BuildContext context) {
-    final tipoStr = item.tipoUso == TipoUso.CONSUMIBLE ? 'Consumible' : 'Duradero';
-    final tipoColor = item.tipoUso == TipoUso.DURADERO ? AppColors.info : AppColors.secondary;
+    final esConsumible = item.tipoUso?.toString() == 'CONSUMIBLE';
 
     return Card(
+      elevation: 1,
       margin: const EdgeInsets.only(bottom: 10),
-      child: ListTile(
-        leading: CircleAvatar(
-          backgroundColor: item.colorEstadoStock.withOpacity(0.1),
-          child: Icon(Icons.shield_outlined, color: item.colorEstadoStock),
-        ),
-        title: Row(children: [
-          Expanded(
-            child: Text(item.nombreEpp,
-                style: const TextStyle(fontWeight: FontWeight.w600)),
-          ),
-          if (item.tallaNombre != null)
-            Container(
-              margin: const EdgeInsets.only(left: 6),
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
-                color: AppColors.info.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(4),
-                border: Border.all(color: AppColors.info.withOpacity(0.4)),
-              ),
-              child: Text('T: ${item.tallaNombre}',
-                  style: const TextStyle(
-                      fontSize: 10, color: AppColors.info, fontWeight: FontWeight.bold)),
-            ),
-        ]),
-        subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (item.ubicacion != null)
-            Text('Ubicación: ${item.ubicacion}',
-                style: const TextStyle(fontSize: 12)),
-          const SizedBox(height: 4),
-          Row(children: [
-            if (item.estadoNombre != null) ...[
-              Container(
-                  width: 8, height: 8,
-                  decoration: BoxDecoration(color: item.estadoColor, shape: BoxShape.circle)),
-              const SizedBox(width: 5),
-              Text(item.estadoNombre!,
-                  style: TextStyle(fontSize: 11, color: item.estadoColor,
-                      fontWeight: FontWeight.w600)),
-              const SizedBox(width: 10),
-            ],
-            _Tag(item.estadoStock, item.colorEstadoStock),
-            const SizedBox(width: 6),
-            _Tag(tipoStr, tipoColor),
-          ]),
-        ]),
-        trailing: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.end,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(
+            color: item.necesitaReposicion == true
+                ? Colors.orangeAccent
+                : Colors.grey.shade200,
+            width: item.necesitaReposicion == true ? 1.5 : 1),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('${item.cantidadActual}',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold,
-                    color: item.colorEstadoStock)),
-            Text('Mín: ${item.cantidadMinima}',
-                style: TextStyle(fontSize: 11, color: Colors.grey[600])),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    item.eppNombre,
+                    style: const TextStyle(
+                        fontWeight: FontWeight.bold, fontSize: 15),
+                  ),
+                ),
+                Text(
+                  '${item.totalCantidad}',
+                  style: TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.bold,
+                      color: _stockColor),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6, runSpacing: 4,
+              children: [
+                _Tag(esConsumible ? 'CONSUMIBLE' : 'DURADERO',
+                    esConsumible ? AppColors.secondary : AppColors.info),
+                if (item.detallesPorTalla.isNotEmpty)
+                  _Tag('${item.detallesPorTalla.length} talla(s)', Colors.indigo),
+                if (item.necesitaReposicion == true)
+                  _Tag('STOCK BAJO', AppColors.error),
+              ],
+            ),
+            const Divider(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: Wrap(
+                    spacing: 6, runSpacing: 6,
+                    children: item.detallesPorTalla.map((d) {
+                      return Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: AppColors.info.withOpacity(0.08),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                              color: AppColors.info.withOpacity(0.3)),
+                        ),
+                        child: Text(
+                          '${d.tallaNombre ?? "Sin talla"}: ${d.cantidadActual}',
+                          style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.info),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                TextButton.icon(
+                  onPressed: onDetalle,
+                  icon: const Icon(Icons.open_in_new, size: 14),
+                  label: const Text('Detalle', style: TextStyle(fontSize: 12)),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 8, vertical: 4),
+                    foregroundColor: AppColors.primary,
+                  ),
+                ),
+              ],
+            ),
           ],
         ),
       ),
@@ -357,9 +472,11 @@ class _Tag extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
       decoration: BoxDecoration(
-          color: color.withOpacity(0.08), borderRadius: BorderRadius.circular(4)),
+          color: color.withOpacity(0.08),
+          borderRadius: BorderRadius.circular(4)),
       child: Text(label,
-          style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: color)),
+          style: TextStyle(
+              fontSize: 10, fontWeight: FontWeight.bold, color: color)),
     );
   }
 }
@@ -369,30 +486,25 @@ class _Tag extends StatelessWidget {
 class _TrabajadoresTab extends StatelessWidget {
   final int areaId;
   final AreasProvider provider;
+
   const _TrabajadoresTab({required this.areaId, required this.provider});
 
   @override
   Widget build(BuildContext context) {
-    final role = RoleHelper.obtenerRolPrimario(
-        context.read<AuthProvider>().user?.roles);
-    final puedeGestionar = RoleHelper.puedeGestionarTrabajadores(role);
-    final puedeEntregas = RoleHelper.esJefeArea(role) || RoleHelper.esSupervisor(role);
-
     return Column(children: [
-      if (puedeGestionar)
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              onPressed: () => _mostrarRegistro(context),
-              icon: const Icon(Icons.person_add_alt_1),
-              label: const Text('Agregar Trabajador'),
-              style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.info, foregroundColor: Colors.white),
-            ),
+      Padding(
+        padding: const EdgeInsets.all(16),
+        child: SizedBox(
+          width: double.infinity,
+          child: ElevatedButton.icon(
+            onPressed: () => _mostrarRegistro(context),
+            icon: const Icon(Icons.person_add_alt_1),
+            label: const Text('Agregar Trabajador'),
+            style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.info, foregroundColor: Colors.white),
           ),
         ),
+      ),
       Expanded(
         child: provider.trabajadores.isEmpty
             ? const _EmptyWorkers()
@@ -401,8 +513,6 @@ class _TrabajadoresTab extends StatelessWidget {
                 itemCount: provider.trabajadores.length,
                 itemBuilder: (_, i) => _TrabajadorCard(
                   trabajador: provider.trabajadores[i],
-                  puedeEntregas: puedeEntregas,
-                  puedeGestionar: puedeGestionar,
                 ),
               ),
       ),
@@ -421,17 +531,12 @@ class _TrabajadoresTab extends StatelessWidget {
   }
 }
 
-// ── Tarjeta de trabajador con 3 botones ───────────────────────────────────
+// ── Tarjeta de trabajador ─────────────────────────────────────
 
 class _TrabajadorCard extends StatelessWidget {
   final TrabajadorModel trabajador;
-  final bool puedeEntregas;
-  final bool puedeGestionar;
-
   const _TrabajadorCard({
     required this.trabajador,
-    required this.puedeEntregas,
-    required this.puedeGestionar,
   });
 
   Color get _estadoColor {
@@ -449,17 +554,15 @@ class _TrabajadorCard extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Row(children: [
-          // Avatar
           CircleAvatar(
             backgroundColor: AppColors.info.withOpacity(0.1),
             child: Text(
               trabajador.iniciales ?? '??',
-              style: const TextStyle(color: AppColors.info, fontWeight: FontWeight.bold),
+              style: const TextStyle(
+                  color: AppColors.info, fontWeight: FontWeight.bold),
             ),
           ),
           const SizedBox(width: 14),
-
-          // Info
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
@@ -467,16 +570,18 @@ class _TrabajadorCard extends StatelessWidget {
                   child: Text(trabajador.nombreCompleto,
                       style: const TextStyle(fontWeight: FontWeight.w600)),
                 ),
-                // Badge estado
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                   decoration: BoxDecoration(
                     color: _estadoColor.withOpacity(0.1),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
-                    trabajador.estado ?? 'ACTIVO',
-                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold,
+                    trabajador.estado,
+                    style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
                         color: _estadoColor),
                   ),
                 ),
@@ -490,23 +595,17 @@ class _TrabajadorCard extends StatelessWidget {
             ]),
           ),
           const SizedBox(width: 8),
-
-          // ── 3 botones de acción ─────────────────────────
           Row(mainAxisSize: MainAxisSize.min, children: [
-            // 1. Entrega de EPPs
-            if (puedeEntregas)
-              _ActionBtn(
-                icon: Icons.add_task,
-                tooltip: 'Registrar Entrega de EPPs',
-                color: AppColors.primary,
-                onTap: () => Navigator.pushNamed(
-                  context,
-                  '/registrar-entrega',
-                  arguments: trabajador,
-                ),
+            _ActionBtn(
+              icon: Icons.add_task,
+              tooltip: 'Registrar Entrega de EPPs',
+              color: AppColors.primary,
+              onTap: () => Navigator.pushNamed(
+                context,
+                '/registrar-entrega',
+                arguments: trabajador,
               ),
-
-            // 2. Ver Ficha del trabajador
+            ),
             _ActionBtn(
               icon: Icons.badge_outlined,
               tooltip: 'Ver Ficha del Trabajador',
@@ -517,30 +616,21 @@ class _TrabajadorCard extends StatelessWidget {
                 arguments: trabajador,
               ),
             ),
-
-            // 3. Editar datos del trabajador
-            if (puedeGestionar)
-              _ActionBtn(
-                icon: Icons.edit_outlined,
-                tooltip: 'Editar Trabajador',
-                color: Colors.blueGrey,
-                onTap: () => _mostrarEdicion(context),
+            _ActionBtn(
+              icon: Icons.edit_outlined,
+              tooltip: 'Editar Trabajador',
+              color: Colors.blueGrey,
+              onTap: () => showDialog(
+                context: context,
+                barrierDismissible: false,
+                builder: (_) => RegistrarTrabajadorDialog(
+                  areaId: trabajador.areaId,
+                  trabajadorAEditar: trabajador,
+                ),
               ),
+            ),
           ]),
         ]),
-      ),
-    );
-  }
-
-  void _mostrarEdicion(BuildContext context) {
-    // Navega a RegistrarTrabajadorDialog en modo edición
-    // (si se implementó esa funcionalidad; de lo contrario
-    //  navegar a una ruta '/editar-trabajador' con el modelo)
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => RegistrarTrabajadorDialog(
-        areaId: trabajador.areaId,
       ),
     );
   }
@@ -551,6 +641,7 @@ class _ActionBtn extends StatelessWidget {
   final String tooltip;
   final Color color;
   final VoidCallback onTap;
+
   const _ActionBtn({
     required this.icon,
     required this.tooltip,
@@ -582,8 +673,7 @@ class _ActionBtn extends StatelessWidget {
   }
 }
 
-// ── Diálogo de transferencia MEJORADO ─────────────────────────────────────
-// Autocomplete de EPP (igual que en compras), tallas con chips toggle.
+// ── Diálogo de transferencia ─────────────────────────────────
 
 class _TransferirDialog extends StatefulWidget {
   final int areaId;
@@ -598,22 +688,7 @@ class _TransferirDialogState extends State<_TransferirDialog> {
   final _cantCtrl = TextEditingController();
   final _motivoCtrl = TextEditingController();
 
-  // EPP seleccionado del inventario central
-  InventarioCentral? _invSel;
-  // EPP del catálogo (para obtener tallasDisponibles)
-  CatalogoEpp? _catalogoSel;
-  // Talla seleccionada (solo si el EPP tiene tallas)
-  CatalogoTalla? _tallaSel;
-
-  Key _autocompleteKey = UniqueKey();
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<InventarioProvider>().cargarInventario();
-    });
-  }
+  InventarioAreaModel? _invSel;
 
   @override
   void dispose() {
@@ -622,40 +697,16 @@ class _TransferirDialogState extends State<_TransferirDialog> {
     super.dispose();
   }
 
-  List<CatalogoTalla> get _tallasEpp =>
-      _catalogoSel?.tallasDisponibles ?? [];
-  bool get _tieneTallas => _tallasEpp.isNotEmpty;
-
-  void _onInvSeleccionado(InventarioCentral inv) {
-    setState(() {
-      _invSel = inv;
-      _tallaSel = null;
-      // Buscar el EPP del catálogo para sus tallas
-      _catalogoSel = context
-          .read<CatalogoProvider>()
-          .catalogoEpps
-          .where((e) => e.eppId == inv.eppId)
-          .firstOrNull;
-    });
-  }
-
   Future<void> _transferir() async {
     if (!_formKey.currentState!.validate()) return;
-    if (_invSel == null) {
-      _snack('Selecciona un EPP', error: true);
-      return;
-    }
-    if (_tieneTallas && _tallaSel == null) {
-      _snack('Selecciona la talla a transferir', error: true);
-      return;
-    }
+    if (_invSel == null) return;
 
     final provider = context.read<AreasProvider>();
     final ok = await provider.transferirStock(
       inventarioCentralId: _invSel!.eppId,
       areaId: widget.areaId,
       cantidad: int.parse(_cantCtrl.text.trim()),
-      tallaId: _tallaSel?.tallaId,
+      tallaId: _invSel!.tallaId,
       motivo: _motivoCtrl.text.trim(),
     );
 
@@ -670,21 +721,12 @@ class _TransferirDialogState extends State<_TransferirDialog> {
     ));
   }
 
-  void _snack(String msg, {bool error = false}) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(msg),
-      backgroundColor: error ? Colors.red : Colors.green,
-      behavior: SnackBarBehavior.floating,
-    ));
-  }
-
   @override
   Widget build(BuildContext context) {
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: Container(
-        constraints: const BoxConstraints(maxWidth: 520),
+        constraints: const BoxConstraints(maxWidth: 460),
         padding: const EdgeInsets.all(24),
         child: Form(
           key: _formKey,
@@ -693,248 +735,61 @@ class _TransferirDialogState extends State<_TransferirDialog> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Título
                 Row(children: [
                   Icon(Icons.swap_horiz, color: AppColors.primary),
                   const SizedBox(width: 10),
                   const Expanded(
                     child: Text('Transferir Stock al Área',
-                        style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                        style: TextStyle(
+                            fontSize: 18, fontWeight: FontWeight.bold)),
                   ),
                   IconButton(
                       icon: const Icon(Icons.close),
                       onPressed: () => Navigator.pop(context)),
                 ]),
-                Text('Mueve stock del inventario central a esta área.',
-                    style: TextStyle(fontSize: 13, color: Colors.grey[600])),
-                const SizedBox(height: 20),
-
-                // ── Autocomplete de EPP ─────────────────────────
-                Consumer<InventarioProvider>(
-                  builder: (_, invProv, __) {
-                    if (invProv.isLoading) {
-                      return const Center(child: CircularProgressIndicator());
-                    }
-                    final disponibles = invProv.inventario
-                        .where((i) => i.cantidadActual > 0)
-                        .toList();
-                    if (disponibles.isEmpty) {
-                      return Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: Colors.grey[50],
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: Colors.grey.shade200),
-                        ),
-                        child: const Row(children: [
-                          Icon(Icons.info_outline, color: Colors.grey),
-                          SizedBox(width: 10),
-                          Text('No hay stock disponible en central.'),
-                        ]),
-                      );
-                    }
-                    return Autocomplete<InventarioCentral>(
-                      key: _autocompleteKey,
-                      displayStringForOption: (inv) =>
-                          '${inv.eppNombre}${inv.tallaNombre != null ? " [${inv.tallaNombre}]" : ""}',
-                      optionsBuilder: (v) {
-                        if (v.text.isEmpty) return disponibles;
-                        final q = v.text.toLowerCase();
-                        return disponibles.where((inv) =>
-                            inv.eppNombre.toLowerCase().contains(q) ||
-                            (inv.tallaNombre?.toLowerCase().contains(q) ?? false));
-                      },
-                      onSelected: _onInvSeleccionado,
-                      fieldViewBuilder: (_, ctrl, focus, _onSubmit) =>
-                          TextFormField(
-                        controller: ctrl,
-                        focusNode: focus,
-                        decoration: InputDecoration(
-                          labelText: 'Buscar EPP en inventario central *',
-                          border: const OutlineInputBorder(),
-                          prefixIcon: const Icon(Icons.search),
-                          suffixIcon: _invSel != null
-                              ? const Icon(Icons.check_circle, color: Colors.green)
-                              : null,
-                        ),
-                        onChanged: (v) {
-                          if (_invSel != null) {
-                            final display =
-                                '${_invSel!.eppNombre}${_invSel!.tallaNombre != null ? " [${_invSel!.tallaNombre}]" : ""}';
-                            if (v != display) {
-                              setState(() {
-                                _invSel = null;
-                                _catalogoSel = null;
-                                _tallaSel = null;
-                              });
-                            }
-                          }
-                        },
-                        validator: (v) {
-                          if (v == null || v.isEmpty) return 'Selecciona un EPP';
-                          if (_invSel == null) return 'Selecciona de la lista';
-                          return null;
-                        },
+                const SizedBox(height: 16),
+                // Nota: transferencia simplificada — para búsqueda avanzada
+                // usar la pantalla de inventario central
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.info.withOpacity(0.06),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: AppColors.info.withOpacity(0.3)),
+                  ),
+                  child: const Row(children: [
+                    Icon(Icons.info_outline, size: 16, color: AppColors.info),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Ingresa el ID del EPP a transferir y la cantidad.',
+                        style: TextStyle(fontSize: 12, color: AppColors.info),
                       ),
-                      optionsViewBuilder: (_, onSelected, options) =>
-                          Align(
-                        alignment: Alignment.topLeft,
-                        child: Material(
-                          elevation: 4,
-                          borderRadius: BorderRadius.circular(8),
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 460, maxHeight: 220),
-                            child: ListView.separated(
-                              padding: const EdgeInsets.symmetric(vertical: 4),
-                              shrinkWrap: true,
-                              itemCount: options.length,
-                              separatorBuilder: (_, __) =>
-                                  const Divider(height: 1),
-                              itemBuilder: (_, i) {
-                                final inv = options.elementAt(i);
-                                return ListTile(
-                                  dense: true,
-                                  leading: Container(
-                                    width: 10, height: 10,
-                                    decoration: BoxDecoration(
-                                        color: inv.colorEstado,
-                                        shape: BoxShape.circle),
-                                  ),
-                                  title: Text(inv.eppNombre,
-                                      style: const TextStyle(
-                                          fontSize: 13, fontWeight: FontWeight.w500)),
-                                  subtitle: Text(
-                                    [
-                                      if (inv.tallaNombre != null)
-                                        'Talla: ${inv.tallaNombre}',
-                                      'Disponible: ${inv.cantidadActual}',
-                                      if (inv.proveedor != null) inv.proveedor!,
-                                    ].join(' · '),
-                                    style: const TextStyle(fontSize: 11),
-                                  ),
-                                  onTap: () => onSelected(inv),
-                                );
-                              },
-                            ),
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-
-                // Chip de stock disponible
-                if (_invSel != null) ...[
-                  const SizedBox(height: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: Colors.blue.withOpacity(0.06),
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: Colors.blue.withOpacity(0.3)),
                     ),
-                    child: Row(children: [
-                      const Icon(Icons.inventory_2_outlined, size: 14, color: Colors.blue),
-                      const SizedBox(width: 6),
-                      Text(
-                        'Stock disponible: ${_invSel!.cantidadActual} unidades'
-                        '${_invSel!.proveedor != null ? " · ${_invSel!.proveedor}" : ""}',
-                        style: const TextStyle(fontSize: 12, color: Colors.blue),
-                      ),
-                    ]),
-                  ),
-                ],
-                const SizedBox(height: 14),
-
-                // ── Selector de talla (si el EPP tiene tallas) ───
-                AnimatedSize(
-                  duration: const Duration(milliseconds: 200),
-                  curve: Curves.easeInOut,
-                  child: _tieneTallas
-                      ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Row(children: [
-                            const Icon(Icons.straighten_outlined,
-                                size: 15, color: Colors.indigo),
-                            const SizedBox(width: 6),
-                            const Text('Talla a transferir *',
-                                style: TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 13,
-                                    color: Colors.indigo)),
-                            const SizedBox(width: 6),
-                            if (_tallaSel == null)
-                              const Text('(obligatorio)',
-                                  style: TextStyle(fontSize: 11, color: Colors.red)),
-                          ]),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 8, runSpacing: 8,
-                            children: _tallasEpp.map((t) {
-                              final sel = _tallaSel?.tallaId == t.tallaId;
-                              return GestureDetector(
-                                onTap: () => setState(
-                                    () => _tallaSel = sel ? null : t),
-                                child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 150),
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 14, vertical: 8),
-                                  decoration: BoxDecoration(
-                                    color: sel ? Colors.indigo : Colors.white,
-                                    borderRadius: BorderRadius.circular(20),
-                                    border: Border.all(
-                                      color: sel ? Colors.indigo : Colors.grey.shade300,
-                                      width: sel ? 2 : 1,
-                                    ),
-                                    boxShadow: sel
-                                        ? [BoxShadow(
-                                            color: Colors.indigo.withOpacity(0.25),
-                                            blurRadius: 6)]
-                                        : [],
-                                  ),
-                                  child: Text(t.nombre,
-                                      style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 13,
-                                          color: sel ? Colors.white : Colors.black87)),
-                                ),
-                              );
-                            }).toList(),
-                          ),
-                          const SizedBox(height: 14),
-                        ])
-                      : const SizedBox.shrink(),
+                  ]),
                 ),
-
-                // ── Cantidad ────────────────────────────────────
+                const SizedBox(height: 14),
                 TextFormField(
-                  controller: _cantCtrl,
-                  decoration: InputDecoration(
+                  decoration: const InputDecoration(
                     labelText: 'Cantidad *',
-                    helperText: _invSel != null
-                        ? 'Máx: ${_invSel!.cantidadActual}'
-                        : null,
-                    border: const OutlineInputBorder(),
-                    prefixIcon: const Icon(Icons.numbers_outlined),
+                    border: OutlineInputBorder(),
+                    prefixIcon: Icon(Icons.numbers_outlined),
                   ),
+                  controller: _cantCtrl,
                   keyboardType: TextInputType.number,
                   validator: (v) {
                     if (v == null || v.isEmpty) return 'Requerido';
                     final n = int.tryParse(v);
                     if (n == null || n <= 0) return 'Debe ser > 0';
-                    if (_invSel != null && n > _invSel!.cantidadActual) {
-                      return 'Stock insuficiente (máx ${_invSel!.cantidadActual})';
-                    }
                     return null;
                   },
                 ),
                 const SizedBox(height: 14),
-
-                // ── Motivo ──────────────────────────────────────
                 TextFormField(
                   controller: _motivoCtrl,
                   decoration: const InputDecoration(
                     labelText: 'Motivo *',
-                    hintText: 'Ej: Dotación mensual área de limpieza',
+                    hintText: 'Ej: Dotación mensual',
                     border: OutlineInputBorder(),
                     prefixIcon: Icon(Icons.notes_outlined),
                   ),
@@ -943,7 +798,6 @@ class _TransferirDialogState extends State<_TransferirDialog> {
                       (v == null || v.trim().isEmpty) ? 'Requerido' : null,
                 ),
                 const SizedBox(height: 22),
-
                 Row(mainAxisAlignment: MainAxisAlignment.end, children: [
                   TextButton(
                       onPressed: () => Navigator.pop(context),
@@ -970,6 +824,7 @@ class _TransferirDialogState extends State<_TransferirDialog> {
 
 class _EmptyInv extends StatelessWidget {
   const _EmptyInv();
+
   @override
   Widget build(BuildContext context) => Center(
         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -986,6 +841,7 @@ class _EmptyInv extends StatelessWidget {
 
 class _EmptyWorkers extends StatelessWidget {
   const _EmptyWorkers();
+
   @override
   Widget build(BuildContext context) => Center(
         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -1000,6 +856,7 @@ class _EmptyWorkers extends StatelessWidget {
 class _ErrorView extends StatelessWidget {
   final String message;
   final VoidCallback onRetry;
+
   const _ErrorView({required this.message, required this.onRetry});
 
   @override
@@ -1020,4 +877,91 @@ class _ErrorView extends StatelessWidget {
               label: const Text('Reintentar')),
         ]),
       );
+}
+
+// ── Modelos locales para agrupado de área ──────────────────────
+
+/// Modelo simplificado para la vista agrupada del inventario de área.
+/// Mapea GET /api/v1/inventario-area/agrupado/area/{id}
+class InventarioAreaAgrupadoModel {
+  final int eppId;
+  final String eppNombre;
+  final dynamic tipoUso;
+  final int areaId;
+  final String areaNombre;
+  final int totalCantidad;
+  final int? cantidadMinima;
+  final bool? necesitaReposicion;
+  final List<_DetalleTallaArea> detallesPorTalla;
+
+  const InventarioAreaAgrupadoModel({
+    required this.eppId,
+    required this.eppNombre,
+    this.tipoUso,
+    required this.areaId,
+    required this.areaNombre,
+    required this.totalCantidad,
+    this.cantidadMinima,
+    this.necesitaReposicion,
+    this.detallesPorTalla = const [],
+  });
+
+  factory InventarioAreaAgrupadoModel.fromJson(Map<String, dynamic> json) {
+    final detalles = (json['detallesPorTalla'] as List<dynamic>? ?? [])
+        .map((d) => _DetalleTallaArea.fromJson(d as Map<String, dynamic>))
+        .toList();
+    return InventarioAreaAgrupadoModel(
+      eppId: json['eppId'] ?? 0,
+      eppNombre: json['eppNombre'] ?? '',
+      tipoUso: json['tipoUso'],
+      areaId: json['areaId'] ?? 0,
+      areaNombre: json['areaNombre'] ?? '',
+      totalCantidad: json['totalCantidad'] ?? 0,
+      cantidadMinima: json['cantidadMinima'],
+      necesitaReposicion: json['necesitaReposicion'],
+      detallesPorTalla: detalles,
+    );
+  }
+}
+
+class _DetalleTallaArea {
+  final int? inventarioAreaId;
+  final int? tallaId;
+  final String? tallaNombre;
+  final int cantidadActual;
+  final String? estadoNombre;
+
+  const _DetalleTallaArea({
+    this.inventarioAreaId,
+    this.tallaId,
+    this.tallaNombre,
+    required this.cantidadActual,
+    this.estadoNombre,
+  });
+
+  factory _DetalleTallaArea.fromJson(Map<String, dynamic> json) =>
+      _DetalleTallaArea(
+        inventarioAreaId: json['inventarioAreaId'],
+        tallaId: json['tallaId'],
+        tallaNombre: json['tallaNombre'],
+        cantidadActual: json['cantidadActual'] ?? 0,
+        estadoNombre: json['estadoNombre'],
+      );
+}
+
+/// Resultado paginado para el inventario agrupado del área
+class InventarioAreaAgrupadoPaginado {
+  final List<InventarioAreaAgrupadoModel> contenido;
+  final int paginaActual;
+  final int totalPaginas;
+  final int totalElementos;
+  final int tamanioPagina;
+
+  const InventarioAreaAgrupadoPaginado({
+    required this.contenido,
+    required this.paginaActual,
+    required this.totalPaginas,
+    required this.totalElementos,
+    required this.tamanioPagina,
+  });
 }

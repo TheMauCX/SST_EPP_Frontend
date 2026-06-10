@@ -1,15 +1,24 @@
 // ============================================================
-// areas_provider.dart  —  Sprint 4d
-// CAMBIO: crearArea ahora acepta responsableId (opcional)
+// areas_provider.dart  —  Sprint 5
+// CAMBIO: añade cargarInventarioAgrupadoPorArea para el tab
+//   de inventario agrupado en AreaDetalleScreen.
 // ============================================================
 
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../../data/models/area_model.dart';
 import '../../data/models/trabajador_model.dart';
 import '../../data/repositories/areas_repository.dart';
+import '../../data/services/api_service.dart';
+import '../screens/areas/area_detalle_screen.dart'
+    show
+        InventarioAreaAgrupadoModel,
+        InventarioAreaAgrupadoPaginado;
 
 class AreasProvider extends ChangeNotifier {
   final AreasRepository _repository;
+  // Acceso directo al API para el inventario agrupado del área
+  final ApiService _apiService;
 
   List<AreaModel> _areas = [];
   AreaModel? _areaSeleccionada;
@@ -22,7 +31,7 @@ class AreasProvider extends ChangeNotifier {
   String? _errorMessage;
   String? _successMessage;
 
-  AreasProvider(this._repository);
+  AreasProvider(this._repository) : _apiService = ApiService();
 
   // ── Getters ───────────────────────────────────────────────
   List<AreaModel> get areas => _areas;
@@ -40,6 +49,34 @@ class AreasProvider extends ChangeNotifier {
   int get totalEppsArea => _inventarioArea.length;
   int get eppsStockBajo =>
       _inventarioArea.where((item) => item.necesitaReposicion).length;
+
+  // ── Inventario agrupado paginado del área ─────────────────
+
+  /// GET /api/v1/inventario-area/agrupado/area/{areaId}?page=N&size=M
+  Future<InventarioAreaAgrupadoPaginado> cargarInventarioAgrupadoPorArea({
+    required int areaId,
+    int pagina = 0,
+    int tamanio = 10,
+  }) async {
+    final response = await _apiService.get(
+      '/inventario-area/agrupado/area/$areaId',
+      queryParameters: {'page': pagina, 'size': tamanio},
+    );
+    final data =
+        response.data is String ? jsonDecode(response.data) : response.data;
+
+    final List<dynamic> content = data['content'] as List? ?? [];
+    return InventarioAreaAgrupadoPaginado(
+      contenido: content
+          .map((j) =>
+              InventarioAreaAgrupadoModel.fromJson(j as Map<String, dynamic>))
+          .toList(),
+      paginaActual: (data['number'] as num?)?.toInt() ?? pagina,
+      totalPaginas: (data['totalPages'] as num?)?.toInt() ?? 1,
+      totalElementos: (data['totalElements'] as num?)?.toInt() ?? 0,
+      tamanioPagina: (data['size'] as num?)?.toInt() ?? tamanio,
+    );
+  }
 
   // ── Cargar áreas ──────────────────────────────────────────
 
@@ -79,14 +116,14 @@ class AreasProvider extends ChangeNotifier {
     }
   }
 
-  // ── Crear área — con responsableId opcional ───────────────
+  // ── Crear área (sin responsable) ──────────────────────────
 
   Future<bool> crearArea({
     required String nombre,
     required String codigo,
     required String ubicacion,
     String? descripcion,
-    int? responsableId,           // ← NUEVO
+    int? responsableId, // mantenido por compatibilidad, no se usa en el dialog
   }) async {
     try {
       _isProcessing = true;

@@ -64,7 +64,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 const Icon(Icons.account_circle, color: Colors.amber),
                 const SizedBox(width: 8),
                 Text(
-                  '¡Hola, ${auth.user?.nombreUsuario ?? "Usuario"}!',
+                  '¡Hola, ${auth.user?.nombreCompleto ?? "Usuario"}!',
                   style: const TextStyle(
                       fontWeight: FontWeight.bold, fontSize: 14),
                 ),
@@ -109,15 +109,17 @@ class _HomeScreenState extends State<HomeScreen> {
       children: [
         UserAccountsDrawerHeader(
           decoration: BoxDecoration(color: Colors.blueGrey[900]),
-          accountName: Text(user?.nombreUsuario ?? 'Usuario',
+          accountName: Text(user?.nombreCompleto ?? user?.nombreUsuario ?? 'Usuario',
               style: const TextStyle(fontWeight: FontWeight.bold)),
           accountEmail: Text(user?.displayRole ?? '',
               style: const TextStyle(color: Colors.amber)),
           currentAccountPicture: CircleAvatar(
             backgroundColor: Colors.white,
             child: Text(
-              (user?.nombreUsuario.isNotEmpty == true)
-                  ? user!.nombreUsuario[0].toUpperCase() : 'U',
+              (user?.nombreCompleto?.isNotEmpty == true)
+                  ? user!.nombreCompleto![0].toUpperCase()
+                  : (user?.nombreUsuario.isNotEmpty == true)
+                      ? user!.nombreUsuario[0].toUpperCase() : 'U',
               style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold,
                   color: Colors.blueGrey[900]),
             ),
