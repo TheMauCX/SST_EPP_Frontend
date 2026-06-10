@@ -1,3 +1,13 @@
+// ============================================================
+// registrar_compra_screen.dart  —  Sprint 6
+// CAMBIO: se corrige el layout de la sección de factura.
+//   Los campos proveedor, N° factura y fecha ahora están en
+//   un Column bien estructurado con Wrap para responsive,
+//   evitando que queden "chuecos" en pantallas pequeñas.
+//   Se usa padding consistente y se eliminan anchos fijos
+//   que causaban desbordamientos.
+// ============================================================
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:file_picker/file_picker.dart';
@@ -5,523 +15,922 @@ import '../../../data/models/catalogo_epp_model.dart';
 import '../../../data/models/compra_model.dart';
 import '../../providers/catalogo_provider.dart';
 import '../../providers/compra_provider.dart';
-import '../../widgets/custom_button.dart';
 import '../../widgets/custom_text_field.dart';
 
 class RegistrarCompraScreen extends StatefulWidget {
-  const RegistrarCompraScreen({Key? key}) : super(key: key);
+  const RegistrarCompraScreen({super.key});
 
   @override
-  State<RegistrarCompraScreen> createState() => _RegistrarCompraScreenState();
+  State<RegistrarCompraScreen> createState() =>
+      _RegistrarCompraScreenState();
 }
 
 class _RegistrarCompraScreenState extends State<RegistrarCompraScreen> {
-  final _facturaFormKey = GlobalKey<FormState>();
-  final _itemFormKey = GlobalKey<FormState>();
+  final _facturaKey = GlobalKey<FormState>();
+  final _itemKey = GlobalKey<FormState>();
 
-  // Cabecera Factura
-  final _proveedorCtrl = TextEditingController();
-  final _nroFacturaCtrl = TextEditingController();
+  final _provCtrl = TextEditingController();
+  final _nroFactCtrl = TextEditingController();
   DateTime _fechaCompra = DateTime.now();
-  
-  // Archivo Seleccionado
-  PlatformFile? _archivoSeleccionado;
+  PlatformFile? _facturaArchivo;
+  PlatformFile? _cotizacionArchivo;
 
-  // Item a agregar
-  CatalogoEpp? _eppSeleccionado;
-  final _cantidadCtrl = TextEditingController();
-  final _precioCtrl = TextEditingController();
+  CatalogoEpp? _eppSel;
+  CatalogoTalla? _tallaSel;
+  final _cantCtrl = TextEditingController();
+  final _precCtrl = TextEditingController();
+  Key _autocompleteKey = UniqueKey();
 
-  // Carrito local
   final List<DetalleCompraRequestDTO> _carrito = [];
+
+  List<CatalogoTalla> get _tallasDelEpp =>
+      _eppSel?.tallasDisponibles ?? [];
+  bool get _eppTieneTallas => _tallasDelEpp.isNotEmpty;
+
+  CompraRequestDTO get _compraActual => CompraRequestDTO(
+        nroFactura: _nroFactCtrl.text,
+        fechaCompra: '',
+        proveedor: _provCtrl.text,
+        items: _carrito,
+      );
+
+  bool get _puedeRegistrar =>
+      _facturaArchivo != null && _carrito.isNotEmpty;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      Provider.of<CatalogoProvider>(context, listen: false).cargarCatalogo();
+      context.read<CatalogoProvider>().cargarCatalogo();
     });
   }
 
   @override
   void dispose() {
-    _proveedorCtrl.dispose();
-    _nroFacturaCtrl.dispose();
-    _cantidadCtrl.dispose();
-    _precioCtrl.dispose();
+    _provCtrl.dispose();
+    _nroFactCtrl.dispose();
+    _cantCtrl.dispose();
+    _precCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _seleccionarFecha(BuildContext context) async {
-    final DateTime? seleccionada = await showDatePicker(
+  Future<void> _seleccionarFecha() async {
+    final d = await showDatePicker(
       context: context,
       initialDate: _fechaCompra,
       firstDate: DateTime(2000),
       lastDate: DateTime.now(),
     );
-    if (seleccionada != null && seleccionada != _fechaCompra) {
-      setState(() {
-        _fechaCompra = seleccionada;
-      });
-    }
+    if (d != null) setState(() => _fechaCompra = d);
   }
 
-  Future<void> _seleccionarArchivo() async {
-    try {
-      FilePickerResult? result = await FilePicker.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png'],
-        withData: true, 
-      );
-
-      if (result != null) {
-        setState(() {
-          _archivoSeleccionado = result.files.first;
-        });
+  Future<void> _seleccionarArchivo({required bool esFactura}) async {
+    final r = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png'],
+      withData: true,
+    );
+    if (r == null) return;
+    setState(() {
+      if (esFactura) {
+        _facturaArchivo = r.files.first;
+      } else {
+        _cotizacionArchivo = r.files.first;
       }
-    } catch (e) {
-      _mostrarAlerta('Error al seleccionar archivo: $e', esError: true);
+    });
+  }
+
+  void _onEppSeleccionado(CatalogoEpp epp) {
+    setState(() {
+      _eppSel = epp;
+      _tallaSel = null;
+    });
+  }
+
+  void _onEppTextChanged(String value) {
+    if (_eppSel != null && value != _eppSel!.nombreEpp) {
+      setState(() {
+        _eppSel = null;
+        _tallaSel = null;
+      });
     }
   }
 
   void _agregarAlCarrito() {
-    if (_itemFormKey.currentState!.validate()) {
-      if (_eppSeleccionado == null) {
-        _mostrarAlerta('Seleccione un EPP válido de la lista', esError: true);
-        return;
-      }
-
-      final cantidad = int.tryParse(_cantidadCtrl.text) ?? 0;
-      final precio = double.tryParse(_precioCtrl.text) ?? 0.0;
-
-      if (cantidad <= 0 || precio <= 0) {
-        _mostrarAlerta('Cantidad y precio deben ser mayores a 0', esError: true);
-        return;
-      }
-
-      if (_carrito.any((item) => item.eppId == _eppSeleccionado!.eppId)) {
-        _mostrarAlerta('Este EPP ya está en el carrito', esError: true);
-        return;
-      }
-
-      setState(() {
-        _carrito.add(DetalleCompraRequestDTO(
-          eppId: _eppSeleccionado!.eppId!,
-          nombreEppReferencia: _eppSeleccionado!.nombreEpp,
-          cantidad: cantidad,
-          precioUnitario: precio,
-        ));
-      });
-
-      _eppSeleccionado = null;
-      _cantidadCtrl.clear();
-      _precioCtrl.clear();
-      FocusScope.of(context).unfocus();
+    if (!_itemKey.currentState!.validate()) return;
+    if (_eppSel == null) {
+      _snack('Selecciona un EPP de la lista', error: true);
+      return;
     }
+    if (_eppTieneTallas && _tallaSel == null) {
+      _snack('Selecciona una talla para este EPP', error: true);
+      return;
+    }
+
+    final cant = int.tryParse(_cantCtrl.text.trim()) ?? 0;
+    final precio =
+        double.tryParse(_precCtrl.text.trim().replaceAll(',', '.')) ?? 0.0;
+
+    if (cant <= 0) {
+      _snack('La cantidad debe ser mayor a 0', error: true);
+      return;
+    }
+    if (precio <= 0) {
+      _snack('El precio debe ser mayor a 0', error: true);
+      return;
+    }
+
+    final yaExiste = _carrito.any((i) =>
+        i.eppId == _eppSel!.eppId && i.tallaId == _tallaSel?.tallaId);
+    if (yaExiste) {
+      final tallaMsg =
+          _tallaSel != null ? ' (talla ${_tallaSel!.nombre})' : '';
+      _snack('${_eppSel!.nombreEpp}$tallaMsg ya está en la lista',
+          error: true);
+      return;
+    }
+
+    setState(() {
+      _carrito.add(DetalleCompraRequestDTO(
+        eppId: _eppSel!.eppId!,
+        nombreEppReferencia: _eppSel!.nombreEpp,
+        tallaId: _tallaSel?.tallaId,
+        tallaNombre: _tallaSel?.nombre,
+        cantidad: cant,
+        precioUnitario: precio,
+      ));
+      _eppSel = null;
+      _tallaSel = null;
+      _cantCtrl.clear();
+      _precCtrl.clear();
+      _autocompleteKey = UniqueKey();
+    });
   }
 
-  void _mostrarAlerta(String mensaje, {bool esError = false}) {
+  void _snack(String msg, {bool error = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(mensaje),
-        backgroundColor: esError ? Colors.red : Colors.green,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(msg),
+      backgroundColor: error ? Colors.red : Colors.green,
+      behavior: SnackBarBehavior.floating,
+    ));
   }
 
-  void _registrarCompra() async {
-    if (!_facturaFormKey.currentState!.validate()) {
-      _mostrarAlerta('Complete los datos de la factura', esError: true);
+  Future<void> _registrar() async {
+    if (!_facturaKey.currentState!.validate()) {
+      _snack('Completa los datos de la factura', error: true);
       return;
     }
-
-    if (_archivoSeleccionado == null) {
-      _mostrarAlerta('Debe adjuntar el archivo de la factura obligatoriamente.', esError: true);
+    if (_facturaArchivo == null) {
+      _snack('La factura es obligatoria', error: true);
       return;
     }
-
     if (_carrito.isEmpty) {
-      _mostrarAlerta('El carrito está vacío. Agregue al menos un EPP.', esError: true);
+      _snack('Agrega al menos un EPP a la compra', error: true);
       return;
     }
 
-    final fechaFormateada = "${_fechaCompra.year}-${_fechaCompra.month.toString().padLeft(2, '0')}-${_fechaCompra.day.toString().padLeft(2, '0')}";
+    final fechaFmt =
+        '${_fechaCompra.year}-${_fechaCompra.month.toString().padLeft(2, '0')}-${_fechaCompra.day.toString().padLeft(2, '0')}';
 
     final compra = CompraRequestDTO(
-      proveedor: _proveedorCtrl.text.trim(),
-      nroFactura: _nroFacturaCtrl.text.trim(),
-      fechaCompra: fechaFormateada,
+      nroFactura: _nroFactCtrl.text.trim(),
+      fechaCompra: fechaFmt,
+      proveedor: _provCtrl.text.trim(),
       items: _carrito,
     );
 
-    final provider = Provider.of<CompraProvider>(context, listen: false);
-    
-    final success = await provider.registrarCompraMasiva(
+    final provider = context.read<CompraProvider>();
+    final ok = await provider.registrarCompraMasiva(
       compra,
-      archivoBytes: _archivoSeleccionado!.bytes,
-      archivoNombre: _archivoSeleccionado!.name,
+      archivoBytes: _facturaArchivo!.bytes,
+      archivoNombre: _facturaArchivo!.name,
+      cotizacionBytes: _cotizacionArchivo?.bytes,
+      cotizacionNombre: _cotizacionArchivo?.name,
     );
 
-    if (success && mounted) {
-      _mostrarAlerta('Compra registrada exitosamente.');
-      Navigator.of(context).pop();
+    if (ok && mounted) {
+      _snack('Compra registrada exitosamente');
+      Navigator.pop(context);
     } else if (mounted) {
-      _mostrarAlerta(provider.errorMessage ?? 'Error al procesar compra', esError: true);
+      _snack(provider.errorMessage ?? 'Error al registrar', error: true);
     }
   }
-
-  double get _totalCompra => _carrito.fold(0.0, (sum, item) => sum + (item.cantidad * item.precioUnitario));
-
-  bool get _puedeRegistrar => _archivoSeleccionado != null && _carrito.isNotEmpty;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.grey[100],
       appBar: AppBar(
-        title: const Text('Registrar Compra / Ingreso', style: TextStyle(fontWeight: FontWeight.bold)),
-        elevation: 0,
+        title: const Text('Registrar Compra / Ingreso',
+            style: TextStyle(fontWeight: FontWeight.bold)),
       ),
       body: Column(
         children: [
           Expanded(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16.0),
+              padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // ------------------------------------------------
-                  // SECCIÓN 1: DATOS FACTURA
-                  // ------------------------------------------------
-                  Card(
-                    elevation: 2,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    child: Padding(
-                      padding: const EdgeInsets.all(16.0),
-                      child: Form(
-                        key: _facturaFormKey,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Icon(Icons.receipt_long, color: Colors.blue[800]),
-                                const SizedBox(width: 8),
-                                const Text('1. Datos de la Factura', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                                const Spacer(),
-                                if (_archivoSeleccionado == null)
-                                  const Text('* Archivo Obligatorio', style: TextStyle(color: Colors.red, fontSize: 12, fontWeight: FontWeight.bold)),
-                              ],
+                  // ── 1. Datos de la factura ────────────────────────
+                  _SeccionCard(
+                    icon: Icons.receipt_long,
+                    titulo: '1. Datos de la factura',
+                    child: Form(
+                      key: _facturaKey,
+                      child: Column(
+                        children: [
+                          // Proveedor (fila completa)
+                          TextFormField(
+                            controller: _provCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'Proveedor (razón social) *',
+                              border: OutlineInputBorder(),
+                              prefixIcon: Icon(Icons.store_outlined),
                             ),
-                            const SizedBox(height: 16),
-                            Wrap(
-                              spacing: 16,
-                              runSpacing: 16,
-                              children: [
-                                SizedBox(
-                                  width: 300,
-                                  child: CustomTextField(controller: _proveedorCtrl, label: 'Proveedor (Razón Social)', validator: (v) => v!.isEmpty ? 'Requerido' : null),
-                                ),
-                                SizedBox(
-                                  width: 200,
-                                  child: CustomTextField(controller: _nroFacturaCtrl, label: 'N° Factura', validator: (v) => v!.isEmpty ? 'Requerido' : null),
-                                ),
-                                SizedBox(
-                                  width: 200,
-                                  child: InkWell(
-                                    onTap: () => _seleccionarFecha(context),
-                                    child: InputDecorator(
-                                      decoration: const InputDecoration(labelText: 'Fecha de Compra', border: OutlineInputBorder()),
-                                      child: Row(
-                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                        children: [
-                                          Text("${_fechaCompra.day.toString().padLeft(2,'0')}/${_fechaCompra.month.toString().padLeft(2,'0')}/${_fechaCompra.year}"),
-                                          const Icon(Icons.calendar_today, size: 20, color: Colors.grey),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                SizedBox(
-                                  width: 250,
-                                  child: InkWell(
-                                    onTap: _seleccionarArchivo,
-                                    child: InputDecorator(
-                                      decoration: InputDecoration(
-                                        labelText: 'Adjuntar Archivo (*)', 
-                                        border: const OutlineInputBorder(),
-                                        focusedBorder: const OutlineInputBorder(borderSide: BorderSide(color: Colors.green)),
-                                        enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: _archivoSeleccionado != null ? Colors.green : Colors.redAccent)),
-                                      ),
-                                      child: Row(
-                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                        children: [
-                                          Expanded(
-                                            child: Text(
-                                              _archivoSeleccionado?.name ?? "Subir PDF / JPG...",
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                color: _archivoSeleccionado != null ? Colors.green[700] : Colors.redAccent,
-                                                fontWeight: _archivoSeleccionado != null ? FontWeight.bold : FontWeight.normal,
-                                              ),
-                                            ),
-                                          ),
-                                          Icon(
-                                            _archivoSeleccionado != null ? Icons.check_circle : Icons.upload_file, 
-                                            color: _archivoSeleccionado != null ? Colors.green : Colors.redAccent,
-                                            size: 20,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(height: 16),
-
-                  // ------------------------------------------------
-                  // SECCIÓN 2: AGREGAR ITEM AL CARRITO
-                  // ------------------------------------------------
-                  Card(
-                    elevation: 2,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    child: Padding(
-                      padding: const EdgeInsets.all(16.0),
-                      child: Form(
-                        key: _itemFormKey,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Icon(Icons.add_box, color: Colors.blue[800]),
-                                const SizedBox(width: 8),
-                                const Text('2. Agregar EPPs', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                              ],
-                            ),
-                            const SizedBox(height: 16),
-                            Consumer<CatalogoProvider>(
-                              builder: (context, catProvider, child) {
-                                if (catProvider.isLoading) return const LinearProgressIndicator();
-                                final eppsActivos = catProvider.catalogoEpps.where((e) => e.activo).toList();
-                                
-                                return Wrap(
-                                  spacing: 16,
-                                  runSpacing: 16,
-                                  crossAxisAlignment: WrapCrossAlignment.start,
-                                  children: [
-                                    SizedBox(
-                                      width: 400,
-                                      child: Autocomplete<CatalogoEpp>(
-                                        displayStringForOption: (CatalogoEpp option) => option.nombreEpp,
-                                        optionsBuilder: (TextEditingValue textEditingValue) {
-                                          if (textEditingValue.text == '') return eppsActivos;
-                                          return eppsActivos.where((CatalogoEpp option) {
-                                            return option.nombreEpp.toLowerCase().contains(textEditingValue.text.toLowerCase());
-                                          });
-                                        },
-                                        onSelected: (CatalogoEpp selection) {
-                                          setState(() => _eppSeleccionado = selection);
-                                        },
-                                        fieldViewBuilder: (BuildContext context, TextEditingController textEditingController, FocusNode focusNode, VoidCallback onFieldSubmitted) {
-                                          return TextFormField(
-                                            controller: textEditingController,
-                                            focusNode: focusNode,
-                                            decoration: InputDecoration(
-                                              labelText: 'Buscar y seleccionar EPP...',
-                                              border: const OutlineInputBorder(),
-                                              prefixIcon: const Icon(Icons.search),
-                                              suffixIcon: _eppSeleccionado != null 
-                                                ? const Icon(Icons.check_circle, color: Colors.green) 
-                                                : null,
-                                            ),
-                                            onChanged: (val) {
-                                              if (_eppSeleccionado != null && val != _eppSeleccionado!.nombreEpp) {
-                                                setState(() => _eppSeleccionado = null);
-                                              }
-                                            },
-                                            validator: (value) {
-                                              if (value == null || value.isEmpty) return 'Busque un EPP';
-                                              if (_eppSeleccionado == null) return 'Seleccione un EPP de la lista';
-                                              return null;
-                                            },
-                                          );
-                                        },
-                                      ),
-                                    ),
-                                    SizedBox(
-                                      width: 120,
-                                      child: CustomTextField(controller: _cantidadCtrl, label: 'Cantidad', keyboardType: TextInputType.number, validator: (v) => v!.isEmpty ? '*' : null),
-                                    ),
-                                    SizedBox(
-                                      width: 150,
-                                      child: CustomTextField(controller: _precioCtrl, label: 'Precio Unit. (S/.)', keyboardType: const TextInputType.numberWithOptions(decimal: true), validator: (v) => v!.isEmpty ? '*' : null),
-                                    ),
-                                    ElevatedButton.icon(
-                                      style: ElevatedButton.styleFrom(
-                                        padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 24),
-                                        backgroundColor: Colors.blueGrey[800],
-                                        foregroundColor: Colors.white,
-                                      ),
-                                      onPressed: _agregarAlCarrito, 
-                                      icon: const Icon(Icons.add_shopping_cart), 
-                                      label: const Text('Añadir a Lista'),
-                                    ),
-                                  ],
-                                );
-                              }
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(height: 16),
-
-                  // ------------------------------------------------
-                  // SECCIÓN 3: LISTA DEL CARRITO (Con borde punteado correcto)
-                  // ------------------------------------------------
-                  const Text('  Lista de Ingreso:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.grey)),
-                  const SizedBox(height: 8),
-                  
-                  if (_carrito.isEmpty)
-                    CustomPaint(
-                      painter: _DashedBorderPainter(),
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(32),
-                        child: const Column(
-                          children: [
-                            Icon(Icons.shopping_cart_outlined, size: 48, color: Colors.grey),
-                            SizedBox(height: 8),
-                            Text('Aún no has agregado ningún EPP a la compra.', style: TextStyle(color: Colors.grey)),
-                          ],
-                        ),
-                      ),
-                    )
-                  else
-                    ListView.builder(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      itemCount: _carrito.length,
-                      itemBuilder: (context, index) {
-                        final item = _carrito[index];
-                        return Card(
-                          margin: const EdgeInsets.only(bottom: 8),
-                          child: ListTile(
-                            leading: CircleAvatar(backgroundColor: Colors.blue[100], child: Text('${item.cantidad}', style: TextStyle(color: Colors.blue[800], fontWeight: FontWeight.bold))),
-                            title: Text(item.nombreEppReferencia, style: const TextStyle(fontWeight: FontWeight.bold)),
-                            subtitle: Text('Precio: S/.${item.precioUnitario.toStringAsFixed(2)}   |   Subtotal: S/.${(item.cantidad * item.precioUnitario).toStringAsFixed(2)}'),
-                            trailing: IconButton(icon: const Icon(Icons.delete_outline, color: Colors.red), onPressed: () => setState(() => _carrito.removeAt(index))),
+                            validator: (v) =>
+                                (v == null || v.isEmpty) ? 'Requerido' : null,
                           ),
-                        );
-                      },
+                          const SizedBox(height: 14),
+
+                          // N° Factura + Fecha en la misma fila
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                flex: 3,
+                                child: TextFormField(
+                                  controller: _nroFactCtrl,
+                                  decoration: const InputDecoration(
+                                    labelText: 'N° Factura *',
+                                    border: OutlineInputBorder(),
+                                    prefixIcon:
+                                        Icon(Icons.numbers_outlined),
+                                  ),
+                                  validator: (v) => (v == null || v.isEmpty)
+                                      ? 'Requerido'
+                                      : null,
+                                ),
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                flex: 2,
+                                child: InkWell(
+                                  onTap: _seleccionarFecha,
+                                  borderRadius: BorderRadius.circular(4),
+                                  child: InputDecorator(
+                                    decoration: const InputDecoration(
+                                      labelText: 'Fecha de compra',
+                                      border: OutlineInputBorder(),
+                                      prefixIcon: Icon(
+                                          Icons.calendar_today_outlined),
+                                    ),
+                                    child: Text(
+                                      '${_fechaCompra.day.toString().padLeft(2, '0')}/'
+                                      '${_fechaCompra.month.toString().padLeft(2, '0')}/'
+                                      '${_fechaCompra.year}',
+                                      style: const TextStyle(fontSize: 14),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+
+                          // Archivos: factura + cotización
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: _ArchivoTile(
+                                  label: 'Factura',
+                                  requerido: true,
+                                  archivo: _facturaArchivo,
+                                  hint: 'PDF o imagen — obligatorio',
+                                  onTap: () => _seleccionarArchivo(
+                                      esFactura: true),
+                                  onQuitar: () => setState(
+                                      () => _facturaArchivo = null),
+                                ),
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: _ArchivoTile(
+                                  label: 'Cotización',
+                                  requerido: false,
+                                  archivo: _cotizacionArchivo,
+                                  hint: 'PDF o imagen — opcional',
+                                  onTap: () => _seleccionarArchivo(
+                                      esFactura: false),
+                                  onQuitar: () => setState(
+                                      () => _cotizacionArchivo = null),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // ── 2. Agregar EPPs ───────────────────────────────
+                  _SeccionCard(
+                    icon: Icons.add_box_outlined,
+                    titulo: '2. Agregar EPPs a la compra',
+                    child: Form(
+                      key: _itemKey,
+                      child: Consumer<CatalogoProvider>(
+                        builder: (_, catProvider, __) {
+                          if (catProvider.isLoading) {
+                            return const LinearProgressIndicator();
+                          }
+                          final activos = catProvider.catalogoEpps
+                              .where((e) => e.activo)
+                              .toList();
+
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              // Búsqueda de EPP (fila completa)
+                              Autocomplete<CatalogoEpp>(
+                                key: _autocompleteKey,
+                                displayStringForOption: (e) => e.nombreEpp,
+                                optionsBuilder: (v) => v.text.isEmpty
+                                    ? activos
+                                    : activos.where((e) => e.nombreEpp
+                                        .toLowerCase()
+                                        .contains(v.text.toLowerCase())),
+                                onSelected: _onEppSeleccionado,
+                                fieldViewBuilder: (_, ctrl, focus, _onSubmit) =>
+                                    TextFormField(
+                                  controller: ctrl,
+                                  focusNode: focus,
+                                  decoration: InputDecoration(
+                                    labelText:
+                                        'Buscar y seleccionar EPP *',
+                                    border: const OutlineInputBorder(),
+                                    prefixIcon: const Icon(Icons.search),
+                                    suffixIcon: _eppSel != null
+                                        ? const Icon(Icons.check_circle,
+                                            color: Colors.green)
+                                        : null,
+                                  ),
+                                  onChanged: _onEppTextChanged,
+                                  validator: (v) {
+                                    if (v == null || v.isEmpty) {
+                                      return 'Busca y selecciona un EPP';
+                                    }
+                                    if (_eppSel == null) {
+                                      return 'Selecciona de la lista';
+                                    }
+                                    return null;
+                                  },
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+
+                              // Cantidad + Precio en fila
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    child: CustomTextField(
+                                      controller: _cantCtrl,
+                                      label: 'Cantidad *',
+                                      keyboardType: TextInputType.number,
+                                      validator: (v) =>
+                                          (v == null || v.isEmpty)
+                                              ? 'Requerido'
+                                              : null,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 14),
+                                  Expanded(
+                                    child: CustomTextField(
+                                      controller: _precCtrl,
+                                      label: 'Precio unit. (S/.) *',
+                                      keyboardType: const TextInputType
+                                          .numberWithOptions(decimal: true),
+                                      validator: (v) =>
+                                          (v == null || v.isEmpty)
+                                              ? 'Requerido'
+                                              : null,
+                                    ),
+                                  ),
+                                ],
+                              ),
+
+                              // Selector de talla
+                              AnimatedSize(
+                                duration:
+                                    const Duration(milliseconds: 220),
+                                curve: Curves.easeInOut,
+                                child: _eppTieneTallas
+                                    ? Padding(
+                                        padding:
+                                            const EdgeInsets.only(top: 14),
+                                        child: _SelectorTalla(
+                                          tallas: _tallasDelEpp,
+                                          tallaSeleccionada: _tallaSel,
+                                          onSeleccionar: (t) =>
+                                              setState(() => _tallaSel = t),
+                                        ),
+                                      )
+                                    : const SizedBox.shrink(),
+                              ),
+
+                              const SizedBox(height: 14),
+                              ElevatedButton.icon(
+                                onPressed: _agregarAlCarrito,
+                                icon: const Icon(Icons.add_shopping_cart),
+                                label: const Text('Añadir al carrito'),
+                                style: ElevatedButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(
+                                      vertical: 14, horizontal: 20),
+                                  backgroundColor: Colors.blueGrey[800],
+                                  foregroundColor: Colors.white,
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // ── 3. Carrito ────────────────────────────────────
+                  if (_carrito.isNotEmpty) ...[
+                    Padding(
+                      padding: const EdgeInsets.only(left: 4, bottom: 8),
+                      child: Text('Lista de ingreso:',
+                          style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
+                              color: Colors.grey[700])),
+                    ),
+                    ..._carrito.asMap().entries.map((entry) {
+                      final i = entry.key;
+                      final item = entry.value;
+                      return _CarritoItem(
+                        item: item,
+                        onEliminar: () =>
+                            setState(() => _carrito.removeAt(i)),
+                      );
+                    }),
+                  ] else
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(28),
+                      decoration: BoxDecoration(
+                        border: Border.all(
+                            color: Colors.grey.shade300, width: 1.5),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Column(children: [
+                        Icon(Icons.shopping_cart_outlined,
+                            size: 44, color: Colors.grey),
+                        SizedBox(height: 8),
+                        Text('Aún no hay EPPs en la lista',
+                            style: TextStyle(color: Colors.grey)),
+                      ]),
                     ),
                 ],
               ),
             ),
           ),
 
-          // ------------------------------------------------
-          // SECCIÓN 4: BOTÓN INFERIOR FIJO
-          // ------------------------------------------------
-          Container(
-            padding: const EdgeInsets.all(16.0),
-            decoration: const BoxDecoration(color: Colors.white, boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 10, offset: Offset(0, -5))]),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text('Total Compra:', style: TextStyle(color: Colors.grey)),
-                    Text('S/. ${_totalCompra.toStringAsFixed(2)}', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.blue)),
-                  ],
-                ),
-                Consumer<CompraProvider>(
-                  builder: (context, compraProvider, child) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (!_puedeRegistrar && !compraProvider.isLoading)
-                          const Padding(
-                            padding: EdgeInsets.only(bottom: 4.0),
-                            child: Text('Adjunte la factura para continuar', style: TextStyle(color: Colors.red, fontSize: 12)),
-                          ),
-                        SizedBox(
-                          width: 200,
-                          height: 50,
-                          child: ElevatedButton(
-                            onPressed: (compraProvider.isLoading || !_puedeRegistrar) ? null : _registrarCompra,
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.blue,
-                              disabledBackgroundColor: Colors.grey[300],
-                            ),
-                            child: Text(
-                              compraProvider.isLoading ? 'Procesando...' : 'Finalizar e Ingresar',
-                              style: TextStyle(color: _puedeRegistrar ? Colors.white : Colors.grey[600]),
-                            ),
-                          ),
-                        ),
-                      ],
-                    );
-                  }
-                ),
-              ],
-            ),
-          )
+          // ── Barra de totales ──────────────────────────────────
+          _TotalesBar(
+            compra: _carrito.isNotEmpty ? _compraActual : null,
+            puedeRegistrar: _puedeRegistrar,
+            facturaSubida: _facturaArchivo != null,
+            onRegistrar: _registrar,
+          ),
         ],
       ),
     );
   }
 }
 
-// ------------------------------------------------------------------------
-// CLASE AUXILIAR PARA EL BORDE PUNTEADO (Correctamente implementada)
-// ------------------------------------------------------------------------
-class _DashedBorderPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = Colors.grey.shade400
-      ..strokeWidth = 1.5
-      ..style = PaintingStyle.stroke;
+// ── Selector de talla ─────────────────────────────────────────
 
-    const dashWidth = 6.0;
-    const dashSpace = 4.0;
-    const radius = Radius.circular(12);
-    final rrect = RRect.fromRectAndRadius(
-      Rect.fromLTWH(0, 0, size.width, size.height),
-      radius,
+class _SelectorTalla extends StatelessWidget {
+  final List<CatalogoTalla> tallas;
+  final CatalogoTalla? tallaSeleccionada;
+  final ValueChanged<CatalogoTalla?> onSeleccionar;
+
+  const _SelectorTalla({
+    required this.tallas,
+    required this.tallaSeleccionada,
+    required this.onSeleccionar,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final ordenadas = [...tallas]
+      ..sort((a, b) => (a.ordenVisualizacion ?? 99)
+          .compareTo(b.ordenVisualizacion ?? 99));
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.indigo.withOpacity(0.04),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: tallaSeleccionada == null
+              ? Colors.red.withOpacity(0.4)
+              : Colors.indigo.withOpacity(0.3),
+          width: 1.5,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            const Icon(Icons.straighten_outlined,
+                size: 16, color: Colors.indigo),
+            const SizedBox(width: 6),
+            const Text('Talla *',
+                style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                    color: Colors.indigo)),
+            const SizedBox(width: 6),
+            if (tallaSeleccionada == null)
+              const Text('(obligatorio)',
+                  style: TextStyle(fontSize: 11, color: Colors.red))
+            else
+              Text('— ${tallaSeleccionada!.nombre} ✓',
+                  style: const TextStyle(
+                      fontSize: 11,
+                      color: Colors.green,
+                      fontWeight: FontWeight.w500)),
+          ]),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8, runSpacing: 8,
+            children: ordenadas.map((talla) {
+              final sel = tallaSeleccionada?.tallaId == talla.tallaId;
+              return GestureDetector(
+                onTap: () => onSeleccionar(sel ? null : talla),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 14, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: sel ? Colors.indigo : Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: sel ? Colors.indigo : Colors.grey.shade300,
+                      width: sel ? 2 : 1,
+                    ),
+                  ),
+                  child: Text(
+                    talla.nombre,
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13,
+                      color: sel ? Colors.white : Colors.black87,
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ],
+      ),
     );
-    
-    final path = Path()..addRRect(rrect);
-    final dashPath = Path();
-    double distance = 0;
-
-    for (final pm in path.computeMetrics()) {
-      while (distance < pm.length) {
-        dashPath.addPath(pm.extractPath(distance, distance + dashWidth), Offset.zero);
-        distance += dashWidth + dashSpace;
-      }
-      distance = 0; // Reset para el siguiente contorno
-    }
-    
-    canvas.drawPath(dashPath, paint);
   }
+}
+
+// ── Carrito item ──────────────────────────────────────────────
+
+class _CarritoItem extends StatelessWidget {
+  final DetalleCompraRequestDTO item;
+  final VoidCallback onEliminar;
+
+  const _CarritoItem({required this.item, required this.onEliminar});
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  Widget build(BuildContext context) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(children: [
+          Container(
+            width: 44, height: 44,
+            decoration: BoxDecoration(
+              color: Colors.blue[50],
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Center(
+              child: Text('${item.cantidad}',
+                  style: TextStyle(
+                      color: Colors.blue[800],
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16)),
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(item.nombreEppReferencia,
+                    style: const TextStyle(
+                        fontWeight: FontWeight.bold, fontSize: 14)),
+                const SizedBox(height: 4),
+                Wrap(spacing: 10, runSpacing: 4, children: [
+                  if (item.tallaNombre != null)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: Colors.indigo.withOpacity(0.08),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(
+                            color: Colors.indigo.withOpacity(0.35)),
+                      ),
+                      child: Text('Talla ${item.tallaNombre}',
+                          style: const TextStyle(
+                              fontSize: 11,
+                              color: Colors.indigo,
+                              fontWeight: FontWeight.bold)),
+                    ),
+                  Text(
+                      'S/. ${item.precioUnitario.toStringAsFixed(2)} c/u',
+                      style: TextStyle(
+                          color: Colors.grey[600], fontSize: 12)),
+                  Text(
+                      'Subtotal: S/. ${item.subtotalItem.toStringAsFixed(2)}',
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w600, fontSize: 12)),
+                ]),
+              ],
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.delete_outline, color: Colors.red),
+            onPressed: onEliminar,
+            tooltip: 'Quitar',
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+// ── Sección card ──────────────────────────────────────────────
+
+class _SeccionCard extends StatelessWidget {
+  final IconData icon;
+  final String titulo;
+  final Widget child;
+
+  const _SeccionCard(
+      {required this.icon, required this.titulo, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      elevation: 2,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [
+              Icon(icon, color: Colors.blue[800], size: 20),
+              const SizedBox(width: 8),
+              Text(titulo,
+                  style: const TextStyle(
+                      fontWeight: FontWeight.bold, fontSize: 15)),
+            ]),
+            const SizedBox(height: 16),
+            child,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ── Tile de archivo ───────────────────────────────────────────
+
+class _ArchivoTile extends StatelessWidget {
+  final String label;
+  final bool requerido;
+  final PlatformFile? archivo;
+  final String hint;
+  final VoidCallback onTap;
+  final VoidCallback onQuitar;
+
+  const _ArchivoTile({
+    required this.label,
+    required this.requerido,
+    required this.archivo,
+    required this.hint,
+    required this.onTap,
+    required this.onQuitar,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final subido = archivo != null;
+    final borderColor = requerido && !subido
+        ? Colors.red.shade300
+        : subido
+            ? Colors.green.shade400
+            : Colors.grey.shade300;
+    final bgColor = subido
+        ? Colors.green.withOpacity(0.05)
+        : requerido
+            ? Colors.red.withOpacity(0.03)
+            : Colors.grey[50]!;
+
+    return InkWell(
+      onTap: subido ? null : onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        decoration: BoxDecoration(
+          color: bgColor,
+          border: Border.all(color: borderColor, width: 1.5),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(children: [
+          Icon(
+            subido ? Icons.check_circle : Icons.upload_file,
+            color: subido
+                ? Colors.green
+                : (requerido ? Colors.red : Colors.grey),
+            size: 22,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(children: [
+                  Text(label,
+                      style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color:
+                              subido ? Colors.green[700] : Colors.black87)),
+                  if (requerido) ...[
+                    const SizedBox(width: 3),
+                    const Text('*',
+                        style: TextStyle(
+                            color: Colors.red, fontWeight: FontWeight.bold)),
+                  ],
+                ]),
+                Text(
+                  subido ? archivo!.name : hint,
+                  style: TextStyle(
+                      fontSize: 11,
+                      color: subido ? Colors.green[600] : Colors.grey[500]),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+          if (subido)
+            IconButton(
+              icon: const Icon(Icons.close, size: 16),
+              onPressed: onQuitar,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(),
+              color: Colors.grey,
+            )
+          else
+            TextButton(
+              onPressed: onTap,
+              style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+              child: const Text('Subir', style: TextStyle(fontSize: 12)),
+            ),
+        ]),
+      ),
+    );
+  }
+}
+
+// ── Barra de totales ──────────────────────────────────────────
+
+class _TotalesBar extends StatelessWidget {
+  final CompraRequestDTO? compra;
+  final bool puedeRegistrar;
+  final bool facturaSubida;
+  final VoidCallback onRegistrar;
+
+  const _TotalesBar({
+    required this.compra,
+    required this.puedeRegistrar,
+    required this.facturaSubida,
+    required this.onRegistrar,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final total = compra?.montoTotal ?? 0.0;
+    final subtotal = compra?.subtotal ?? 0.0;
+    final igv = compra?.igv ?? 0.0;
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        boxShadow: [
+          BoxShadow(
+              color: Colors.black12,
+              blurRadius: 8,
+              offset: Offset(0, -4))
+        ],
+      ),
+      child: Row(children: [
+        Expanded(
+          child: Wrap(spacing: 20, runSpacing: 4, children: [
+            _Monto('Subtotal (sin IGV)',
+                'S/. ${subtotal.toStringAsFixed(2)}',
+                color: Colors.grey[700]!),
+            _Monto(
+                'IGV (18%)', 'S/. ${igv.toStringAsFixed(2)}',
+                color: Colors.orange[700]!),
+            _Monto('Total', 'S/. ${total.toStringAsFixed(2)}',
+                color: Colors.blue[800]!,
+                bold: true,
+                large: true),
+          ]),
+        ),
+        const SizedBox(width: 16),
+        Consumer<CompraProvider>(
+          builder: (_, p, __) => Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (!puedeRegistrar && !p.isLoading)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Text(
+                    !facturaSubida
+                        ? 'Adjunta la factura primero'
+                        : 'Agrega al menos un EPP',
+                    style: const TextStyle(color: Colors.red, fontSize: 11),
+                  ),
+                ),
+              SizedBox(
+                width: 200, height: 46,
+                child: ElevatedButton(
+                  onPressed:
+                      (p.isLoading || !puedeRegistrar) ? null : onRegistrar,
+                  style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.blue),
+                  child: Text(
+                    p.isLoading ? 'Procesando…' : 'Finalizar e Ingresar',
+                    style: const TextStyle(color: Colors.white),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+class _Monto extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color color;
+  final bool bold;
+  final bool large;
+
+  const _Monto(this.label, this.value,
+      {required this.color, this.bold = false, this.large = false});
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(label,
+              style: TextStyle(color: Colors.grey[500], fontSize: 11)),
+          Text(value,
+              style: TextStyle(
+                  color: color,
+                  fontSize: large ? 20 : 14,
+                  fontWeight: bold ? FontWeight.bold : FontWeight.normal)),
+        ],
+      );
 }

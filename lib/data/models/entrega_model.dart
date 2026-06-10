@@ -1,128 +1,88 @@
+// ============================================================
+// entrega_model.dart  —  Sprint 4e
+// CAMBIO: EntregaEppRequestDTO ya NO incluye jefeAreaId.
+// El backend lo obtiene del token JWT (Principal).
+// El área se deriva del área del trabajador receptor.
+// ============================================================
+
 import 'catalogo_epp_model.dart';
-/*
-// Modelo para enviar un item en la solicitud de entrega
+
+/// DTO para un item dentro de la solicitud de entrega
 class ItemEntregaRequestDTO {
   final int eppId;
+  final int cantidad;
+  final String estadoNombre;
   final String motivo;
-  final int? cantidad; // Para consumibles Y duraderos
-  final int? instanciaEppId; // Para duraderos (en otros flujos)
-  final String? estadoNombre; // <-- CAMBIO: Se mantiene
+  final int? tallaId; // HU-17: talla del EPP si aplica
 
-  ItemEntregaRequestDTO({
+  const ItemEntregaRequestDTO({
     required this.eppId,
+    required this.cantidad,
+    required this.estadoNombre,
     required this.motivo,
-    this.cantidad,
-    this.instanciaEppId,
-    this.estadoNombre, // <-- CAMBIO: Se mantiene
+    this.tallaId,
   });
 
-  Map<String, dynamic> toJson() {
-    final Map<String, dynamic> data = {
-      'eppId': eppId,
-      'motivo': motivo,
-    };
-
-    if (cantidad != null) {
-      data['cantidad'] = cantidad;
-    }
-    if (instanciaEppId != null) {
-      data['instanciaEppId'] = instanciaEppId;
-    }
-    if (estadoNombre != null) {
-      data['estadoNombre'] = estadoNombre;
-    }
-    return data;
-  }
+  Map<String, dynamic> toJson() => {
+        'eppId': eppId,
+        'cantidad': cantidad,
+        'estadoNombre': estadoNombre,
+        'motivo': motivo,
+        if (tallaId != null) 'tallaId': tallaId,
+      };
 }
 
-// Modelo para enviar la solicitud de entrega completa
+/// DTO completo de solicitud de entrega
+/// Sprint 4e: se elimina jefeAreaId — el backend lo resuelve
+/// desde el token JWT del usuario autenticado.
 class EntregaEppRequestDTO {
   final int trabajadorId;
-  final int jefeAreaId;
-  final String tipoEntrega; // PRIMERA_ENTREGA, REPOSICION, EMERGENCIA
+  final String tipoEntrega; // PRIMERA_ENTREGA | REPOSICION | EMERGENCIA
   final String? observaciones;
-  final String? firmaDigital; // Base64
   final List<ItemEntregaRequestDTO> items;
 
-  EntregaEppRequestDTO({
+  const EntregaEppRequestDTO({
     required this.trabajadorId,
-    required this.jefeAreaId,
     required this.tipoEntrega,
     this.observaciones,
-    this.firmaDigital,
     required this.items,
   });
 
-  Map<String, dynamic> toJson() {
-    final Map<String, dynamic> data = {
-      'trabajadorId': trabajadorId,
-      'jefeAreaId': jefeAreaId,
-      'tipoEntrega': tipoEntrega,
-      'items': items.map((item) => item.toJson()).toList(),
-    };
-
-    if (observaciones != null && observaciones!.isNotEmpty) {
-      data['observaciones'] = observaciones;
-    }
-    if (firmaDigital != null) {
-      data['firmaDigital'] = firmaDigital;
-    }
-    return data;
-  }
+  Map<String, dynamic> toJson() => {
+        'trabajadorId': trabajadorId,
+        'tipoEntrega': tipoEntrega,
+        if (observaciones != null && observaciones!.isNotEmpty)
+          'observaciones': observaciones,
+        'items': items.map((i) => i.toJson()).toList(),
+      };
 }
 
-// Modelo para recibir una instancia de EPP (item durable serializado)
-class InstanciaEppModel {
-  final int instanciaEppId;
-  final int eppId;
-  final String codigoSerie;
-  final String estadoNombre;
-  final int estadoId;
-
-  InstanciaEppModel({
-    required this.instanciaEppId,
-    required this.eppId,
-    required this.codigoSerie,
-    required this.estadoNombre,
-    required this.estadoId,
-  });
-
-  factory InstanciaEppModel.fromJson(Map<String, dynamic> json) {
-    return InstanciaEppModel(
-      instanciaEppId: json['instanciaEppId'],
-      eppId: json['epp'] != null ? json['epp']['eppId'] : json['eppId'],
-      codigoSerie: json['codigoSerie'],
-      estadoNombre: json['estado'] != null ? json['estado']['nombre'] : json['estadoNombre'],
-      estadoId: json['estado'] != null ? json['estado']['estadoId'] : json['estadoId'],
-    );
-  }
-}
-
-// Modelo para el item en el "carrito" de entrega de la UI
+/// Ítem del "carrito" de entrega (solo UI)
 class ItemEntregaSeleccionado {
-  final CatalogoEppModel epp;
+  final CatalogoEpp epp;
+  final int cantidad;
+  final String estadoNombre;
   final String motivo;
-  final int? cantidad; // Para consumibles Y duraderos
-  final InstanciaEppModel? instancia; // Para duraderos (en otras vistas)
-  final String? estadoNombre; // <-- CAMBIO: Añadido
+  final CatalogoTalla? talla; // HU-17: talla seleccionada
 
-  ItemEntregaSeleccionado({
+  const ItemEntregaSeleccionado({
     required this.epp,
+    required this.cantidad,
+    required this.estadoNombre,
     required this.motivo,
-    this.cantidad,
-    this.instancia,
-    this.estadoNombre, // <-- CAMBIO: Añadido
+    this.talla,
   });
 
-  // Convertir a DTO para enviar al API
-  ItemEntregaRequestDTO toRequestDTO() {
-    return ItemEntregaRequestDTO(
-      eppId: epp.catalogoEppId!,
-      motivo: motivo,
-      cantidad: cantidad,
-      instanciaEppId: instancia?.instanciaEppId,
-      estadoNombre: estadoNombre, // <-- CAMBIO: Usa el estado guardado
-    );
+  String get resumen {
+    final base = '${epp.nombreEpp} × $cantidad ($estadoNombre)';
+    return talla != null ? '$base — talla ${talla!.nombre}' : base;
   }
+
+  ItemEntregaRequestDTO toRequestDTO() => ItemEntregaRequestDTO(
+        eppId: epp.eppId!,
+        cantidad: cantidad,
+        estadoNombre: estadoNombre,
+        motivo: motivo,
+        tallaId: talla?.tallaId,
+      );
 }
-*/

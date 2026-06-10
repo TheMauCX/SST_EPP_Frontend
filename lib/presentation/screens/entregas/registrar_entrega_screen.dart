@@ -1,23 +1,39 @@
+// ============================================================
+// registrar_entrega_screen.dart  —  Sprint 4e (fix talla)
+//
+// FIX: _AgregarEppDialog ahora muestra chips de talla cuando
+// el ítem de inventario seleccionado tiene tallaId/tallaNombre.
+// La talla se envía correctamente en ItemEntregaRequestDTO.
+//
+// El inventario del área puede tener registros separados por talla
+// (ej: "Lentes de sol (M)" y "Lentes de sol (L)"). Si el ítem
+// ya tiene tallaId (viene del inventario), se pre-selecciona
+// y el usuario no necesita elegir. Si no, muestra selector.
+// ============================================================
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../data/models/area_model.dart';
 import '../../../data/models/catalogo_epp_model.dart';
 import '../../../data/models/entrega_model.dart';
-import '../../providers/auth_provider.dart';
+import '../../../data/models/trabajador_model.dart';
 import '../../providers/entrega_provider.dart';
 import '../../widgets/custom_button.dart';
-/*
+
 class RegistrarEntregaScreen extends StatefulWidget {
-  final TrabajadorAreaModel trabajador;
+  final TrabajadorModel trabajador;
+
   const RegistrarEntregaScreen({super.key, required this.trabajador});
 
   @override
-  State<RegistrarEntregaScreen> createState() => _RegistrarEntregaScreenState();
+  State<RegistrarEntregaScreen> createState() =>
+      _RegistrarEntregaScreenState();
 }
 
-class _RegistrarEntregaScreenState extends State<RegistrarEntregaScreen> {
-  final _observacionesController = TextEditingController();
+class _RegistrarEntregaScreenState
+    extends State<RegistrarEntregaScreen> {
+  final _obsCtrl = TextEditingController();
   String _tipoEntrega = 'PRIMERA_ENTREGA';
 
   @override
@@ -26,54 +42,36 @@ class _RegistrarEntregaScreenState extends State<RegistrarEntregaScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final provider = context.read<EntregaProvider>();
       provider.limpiarEntrega();
-      // Carga el inventario (consumible y durable) de ESA área
       provider.loadCatalogosParaEntrega(widget.trabajador.areaId);
     });
   }
 
   @override
   void dispose() {
-    _observacionesController.dispose();
+    _obsCtrl.dispose();
     super.dispose();
   }
 
   Future<void> _handleSubmit() async {
     final provider = context.read<EntregaProvider>();
-    final authProvider = context.read<AuthProvider>();
 
-    final jefeAreaId = authProvider.currentUser?.userId;
-    if (jefeAreaId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text('Error: No se pudo identificar al Jefe de Área'),
-            backgroundColor: AppColors.error),
-      );
-      return;
-    }
-
-    final success = await provider.registrarEntrega(
+    final ok = await provider.registrarEntrega(
       trabajadorId: widget.trabajador.trabajadorId,
-      jefeAreaId: jefeAreaId,
       tipoEntrega: _tipoEntrega,
-      observaciones: _observacionesController.text.trim(),
+      observaciones: _obsCtrl.text.trim(),
     );
 
     if (!mounted) return;
 
-    if (success) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: Text(provider.successMessage ?? 'Entrega Registrada'),
-            backgroundColor: AppColors.success),
-      );
-      Navigator.pop(context);
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: Text(provider.errorMessage ?? 'Error al registrar'),
-            backgroundColor: AppColors.error),
-      );
-    }
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(ok
+          ? provider.successMessage ?? 'Entrega registrada'
+          : provider.errorMessage ?? 'Error al registrar'),
+      backgroundColor: ok ? AppColors.success : AppColors.error,
+      behavior: SnackBarBehavior.floating,
+    ));
+
+    if (ok) Navigator.pop(context);
   }
 
   @override
@@ -81,34 +79,51 @@ class _RegistrarEntregaScreenState extends State<RegistrarEntregaScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Registrar Entrega de EPP'),
+        backgroundColor: Colors.white,
+        foregroundColor: Colors.black87,
+        elevation: 1,
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildTrabajadorHeader(),
+            _TrabajadorHeader(trabajador: widget.trabajador),
             const SizedBox(height: 24),
-            _buildFormularioEntrega(),
+            _FormularioEntrega(
+              tipoEntrega: _tipoEntrega,
+              obsCtrl: _obsCtrl,
+              onTipoChanged: (v) =>
+                  setState(() => _tipoEntrega = v!),
+            ),
             const SizedBox(height: 24),
-            _buildListaItemsAgregados(),
+            _ListaItems(areaId: widget.trabajador.areaId),
             const SizedBox(height: 32),
             Consumer<EntregaProvider>(
-              builder: (context, provider, _) {
-                return CustomButton(
-                  text: provider.isSubmitting ? 'Registrando...' : 'Confirmar Entrega',
-                  onPressed: provider.isSubmitting ? null : _handleSubmit,
-                  icon: const Icon(Icons.check_circle_outline),
-                );
-              },
+              builder: (_, p, __) => CustomButton(
+                text: p.isSubmitting
+                    ? 'Registrando...'
+                    : 'Confirmar Entrega',
+                onPressed: p.isSubmitting ? null : _handleSubmit,
+                icon: const Icon(Icons.check_circle_outline),
+              ),
             ),
           ],
         ),
       ),
     );
   }
+}
 
-  Widget _buildTrabajadorHeader() {
+// ── Header del trabajador ─────────────────────────────────────
+
+class _TrabajadorHeader extends StatelessWidget {
+  final TrabajadorModel trabajador;
+
+  const _TrabajadorHeader({required this.trabajador});
+
+  @override
+  Widget build(BuildContext context) {
     return Card(
       elevation: 2,
       child: Padding(
@@ -116,96 +131,127 @@ class _RegistrarEntregaScreenState extends State<RegistrarEntregaScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Trabajador',
+            const Text('TRABAJADOR RECEPTOR',
                 style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 11,
                     color: AppColors.textSecondary,
-                    fontWeight: FontWeight.w600)),
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 1)),
             const SizedBox(height: 8),
-            Text(widget.trabajador.nombreCompleto,
+            Text(trabajador.nombreCompleto,
                 style: const TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
                     color: AppColors.primary)),
-            const SizedBox(height: 8),
-            Row(
-              children: [
+            const SizedBox(height: 6),
+            Row(children: [
+              Expanded(child: Text('DNI: ${trabajador.dni}')),
+              if (trabajador.cargo != null)
                 Expanded(
-                  child: Text('DNI: ${widget.trabajador.dni}',
-                      style: const TextStyle(fontSize: 14)),
-                ),
-                if (widget.trabajador.puesto != null)
-                  Expanded(
-                    child: Text('Cargo: ${widget.trabajador.puesto!}',
-                        style: const TextStyle(fontSize: 14)),
-                  ),
-              ],
-            ),
+                    child: Text('Cargo: ${trabajador.cargo!}')),
+            ]),
+            const SizedBox(height: 4),
+            Text('Área: ${trabajador.areaNombre}',
+                style: TextStyle(
+                    fontSize: 13, color: Colors.grey[600])),
           ],
         ),
       ),
     );
   }
+}
 
-  Widget _buildFormularioEntrega() {
+// ── Formulario ────────────────────────────────────────────────
+
+class _FormularioEntrega extends StatelessWidget {
+  final String tipoEntrega;
+  final TextEditingController obsCtrl;
+  final ValueChanged<String?> onTipoChanged;
+
+  const _FormularioEntrega({
+    required this.tipoEntrega,
+    required this.obsCtrl,
+    required this.onTipoChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         DropdownButtonFormField<String>(
-          value: _tipoEntrega,
-          decoration:
-              const InputDecoration(labelText: 'Motivo de Entrega *'),
+          value: tipoEntrega,
+          decoration: const InputDecoration(
+              labelText: 'Motivo de entrega *',
+              border: OutlineInputBorder()),
           items: const [
             DropdownMenuItem(
-                value: 'PRIMERA_ENTREGA', child: Text('Primera Entrega')),
-            DropdownMenuItem(value: 'REPOSICION', child: Text('Reposición')),
-            DropdownMenuItem(value: 'EMERGENCIA', child: Text('Emergencia')),
+                value: 'PRIMERA_ENTREGA',
+                child: Text('Primera Entrega')),
+            DropdownMenuItem(
+                value: 'REPOSICION', child: Text('Reposición')),
+            DropdownMenuItem(
+                value: 'EMERGENCIA', child: Text('Emergencia')),
           ],
-          onChanged: (value) {
-            setState(() => _tipoEntrega = value!);
-          },
+          onChanged: onTipoChanged,
         ),
         const SizedBox(height: 16),
         TextFormField(
-          controller: _observacionesController,
+          controller: obsCtrl,
           decoration: const InputDecoration(
-            labelText: 'Observaciones (Opcional)',
+            labelText: 'Observaciones (opcional)',
             hintText: 'Ej. Se renueva casco por desgaste...',
+            border: OutlineInputBorder(),
           ),
           maxLines: 3,
         ),
       ],
     );
   }
+}
 
-  Widget _buildListaItemsAgregados() {
+// ── Lista de ítems del carrito ────────────────────────────────
+
+class _ListaItems extends StatelessWidget {
+  final int areaId;
+
+  const _ListaItems({required this.areaId});
+
+  @override
+  Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text('EPPs para Entregar',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            const Text('EPPs para entregar',
+                style: TextStyle(
+                    fontSize: 18, fontWeight: FontWeight.bold)),
             TextButton.icon(
               icon: const Icon(Icons.add_circle, size: 20),
               label: const Text('Agregar EPP'),
-              onPressed: () => _mostrarDialogoAgregarEpp(context),
+              onPressed: () =>
+                  _mostrarDialogoAgregar(context, areaId),
             ),
           ],
         ),
         const SizedBox(height: 8),
         Consumer<EntregaProvider>(
-          builder: (context, provider, _) {
+          builder: (_, provider, __) {
+            if (provider.isLoading) {
+              return const Center(child: CircularProgressIndicator());
+            }
             if (provider.itemsParaEntrega.isEmpty) {
               return Container(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
                   border: Border.all(color: AppColors.border),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: const Center(
-                  child: Text('Aún no has agregado EPPs a la entrega.'),
+                  child: Text(
+                      'Aún no has agregado EPPs a la entrega.'),
                 ),
               );
             }
@@ -213,22 +259,23 @@ class _RegistrarEntregaScreenState extends State<RegistrarEntregaScreen> {
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: provider.itemsParaEntrega.length,
-              itemBuilder: (context, index) {
-                final item = provider.itemsParaEntrega[index];
-                final esDurable = item.epp.tipoUso == TipoUso.DURADERO;
+              itemBuilder: (_, i) {
+                final item = provider.itemsParaEntrega[i];
                 return Card(
                   margin: const EdgeInsets.only(bottom: 8),
                   child: ListTile(
                     leading: Icon(
-                      esDurable ? Icons.hdr_strong : Icons.content_cut,
+                      item.epp.tipoUso == 'DURADERO'
+                          ? Icons.hdr_strong
+                          : Icons.content_cut,
                       color: AppColors.primary,
                     ),
                     title: Text(item.epp.nombreEpp),
-                    // AMBOS muestran cantidad, porque el código de serie aún no existe
-                    subtitle: Text('Cantidad: ${item.cantidad ?? 0} (Estado: ${item.estadoNombre ?? 'N/A'})'),
+                    subtitle: Text(item.resumen),
                     trailing: IconButton(
-                      icon: const Icon(Icons.remove_circle, color: AppColors.error),
-                      onPressed: () => provider.removerItem(index),
+                      icon: const Icon(Icons.remove_circle,
+                          color: AppColors.error),
+                      onPressed: () => provider.removerItem(i),
                     ),
                   ),
                 );
@@ -240,31 +287,21 @@ class _RegistrarEntregaScreenState extends State<RegistrarEntregaScreen> {
     );
   }
 
-  void _mostrarDialogoAgregarEpp(BuildContext context) {
+  void _mostrarDialogoAgregar(BuildContext context, int areaId) {
     showDialog(
       context: context,
-      builder: (dialogContext) {
-        return Builder(
-          builder: (context) {
-            final entregaProvider = Provider.of<EntregaProvider>(context);
-            return _AgregarEppDialog(
-              provider: entregaProvider,
-              areaId: widget.trabajador.areaId,
-            );
-          }
-        );
-      },
+      builder: (_) => _AgregarEppDialog(areaId: areaId),
     );
   }
 }
 
-// --- Diálogo para Agregar EPP (CORREGIDO) ---
+// ── Diálogo para agregar EPP ──────────────────────────────────
+// FIX: muestra selector de talla cuando el inventario tiene talla
 
 class _AgregarEppDialog extends StatefulWidget {
-  final EntregaProvider provider;
   final int areaId;
 
-  const _AgregarEppDialog({required this.provider, required this.areaId});
+  const _AgregarEppDialog({required this.areaId});
 
   @override
   State<_AgregarEppDialog> createState() => _AgregarEppDialogState();
@@ -272,154 +309,212 @@ class _AgregarEppDialog extends StatefulWidget {
 
 class _AgregarEppDialogState extends State<_AgregarEppDialog> {
   final _formKey = GlobalKey<FormState>();
-  final _cantidadController = TextEditingController(text: '1');
-  final _motivoController = TextEditingController(text: 'Dotación');
+  final _cantCtrl = TextEditingController(text: '1');
+  final _motivoCtrl = TextEditingController(text: 'Dotación');
 
-  // EPP seleccionado (del catálogo)
-  CatalogoEppModel? _eppSeleccionado;
-  // Inventario seleccionado (para saber stock y estado)
-  InventarioAreaModel? _inventarioSeleccionado;
+  InventarioAreaModel? _inventarioSel;
 
-  void _onEppSeleccionado(dynamic epp) {
+  // La talla viene del registro de inventario seleccionado
+  // (el inventario del área ya tiene tallaId/tallaNombre si aplica)
+  CatalogoTalla? _tallaSel;
+
+  @override
+  void dispose() {
+    _cantCtrl.dispose();
+    _motivoCtrl.dispose();
+    super.dispose();
+  }
+
+  void _onInventarioSeleccionado(InventarioAreaModel? inv) {
     setState(() {
-      _eppSeleccionado = null;
-      _inventarioSeleccionado = null;
-
-      // AMBOS tipos (consumible y durable) ahora son InventarioAreaModel
-      if (epp is InventarioAreaModel) {
-        _inventarioSeleccionado = epp;
-        _eppSeleccionado = CatalogoEppModel(
-          catalogoEppId: epp.eppId,
-          codigoIdentificacion: epp.codigoEpp,
-          nombreEpp: epp.nombreEpp,
-          tipoUso: epp.tipoUso,
+      _inventarioSel = inv;
+      // Si el inventario ya viene con una talla asociada,
+      // la pre-seleccionamos automáticamente
+      if (inv != null && inv.tallaId != null && inv.tallaNombre != null) {
+        _tallaSel = CatalogoTalla(
+          tallaId: inv.tallaId!,
+          nombre: inv.tallaNombre!,
         );
+      } else {
+        _tallaSel = null;
       }
     });
   }
 
   void _confirmarAgregar() {
-    if (!_formKey.currentState!.validate() || _eppSeleccionado == null) return;
+    if (!_formKey.currentState!.validate() || _inventarioSel == null) {
+      return;
+    }
 
-    final item = ItemEntregaSeleccionado(
-      epp: _eppSeleccionado!,
-      motivo: _motivoController.text,
-      cantidad: int.parse(_cantidadController.text),
-      instancia: null, 
-      // CAMBIO: Se captura el estado del item de inventario seleccionado
-      estadoNombre: _inventarioSeleccionado?.estadoNombre,
+    // Construir un CatalogoEpp mínimo para el carrito UI
+    final epp = CatalogoEpp(
+      eppId: _inventarioSel!.eppId,
+      nombreEpp: _inventarioSel!.nombreEpp,
+      tipoUso: _inventarioSel!.tipoUso.name,
+      caracteristicas: '',
+      fabricante: '',
+      tiempoUsoFabricante: '',
+      tiempoUsoOperacion: '',
+      condicionesMantenimiento: '',
+      condicionesAlmacenamiento: '',
+      condicionesCambioPrematuro: '',
     );
 
-    widget.provider.agregarItem(item);
+    final item = ItemEntregaSeleccionado(
+      epp: epp,
+      cantidad: int.parse(_cantCtrl.text),
+      estadoNombre: _inventarioSel!.estadoNombre ?? 'EN_STOCK',
+      motivo: _motivoCtrl.text.trim(),
+      talla: _tallaSel, // ← se envía correctamente al backend
+    );
+
+    context.read<EntregaProvider>().agregarItem(item);
     Navigator.pop(context);
   }
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Agregar EPP a la Entrega'),
-      content: Form(
-        key: _formKey,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildEppSelector(),
-              const SizedBox(height: 16),
-              if (_eppSeleccionado != null) ...[
-                
-                // Se usa el mismo campo de cantidad para ambos
-                _buildCantidadFields(),
-                
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: _motivoController,
-                  decoration: const InputDecoration(labelText: 'Motivo *'),
-                  validator: (val) => (val == null || val.isEmpty) ? 'Requerido' : null,
-                ),
-              ],
-            ],
+    return Consumer<EntregaProvider>(
+      builder: (_, provider, __) {
+        final todos = [
+          ...provider.consumiblesDisponibles,
+          ...provider.duraderosDisponibles,
+        ];
+
+        return AlertDialog(
+          title: const Text('Agregar EPP a la entrega'),
+          content: Form(
+            key: _formKey,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // ── Selector de EPP ──────────────────────
+                  DropdownButtonFormField<InventarioAreaModel>(
+                    decoration: const InputDecoration(
+                      labelText: 'EPP del área *',
+                      border: OutlineInputBorder(),
+                    ),
+                    isExpanded: true,
+                    items: todos.map((inv) {
+                      // Mostrar nombre + talla si el registro las tiene
+                      final tallaStr = inv.tallaNombre != null
+                          ? ' — Talla ${inv.tallaNombre}'
+                          : '';
+                      final estadoStr = inv.estadoNombre != null
+                          ? ' (${inv.estadoNombre})'
+                          : '';
+                      return DropdownMenuItem(
+                        value: inv,
+                        child: Text(
+                          '${inv.nombreEpp}$tallaStr$estadoStr'
+                          ' — ${inv.cantidadActual} disp.',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      );
+                    }).toList(),
+                    onChanged: _onInventarioSeleccionado,
+                    validator: (v) =>
+                        v == null ? 'Selecciona un EPP' : null,
+                  ),
+                  const SizedBox(height: 12),
+
+                  // ── Talla pre-seleccionada (informativa) ─
+                  // Los registros de inventario del área ya están
+                  // separados por talla, por lo que la talla
+                  // queda determinada al seleccionar el EPP.
+                  if (_inventarioSel != null &&
+                      _tallaSel != null) ...[
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: Colors.indigo.withOpacity(0.06),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                            color: Colors.indigo.withOpacity(0.3)),
+                      ),
+                      child: Row(children: [
+                        const Icon(Icons.straighten_outlined,
+                            size: 16, color: Colors.indigo),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Talla: ${_tallaSel!.nombre}',
+                          style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: Colors.indigo,
+                              fontSize: 13),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          '(incluida automáticamente)',
+                          style: TextStyle(
+                              fontSize: 11,
+                              color: Colors.grey[500]),
+                        ),
+                      ]),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+
+                  // ── Cantidad ─────────────────────────────
+                  TextFormField(
+                    controller: _cantCtrl,
+                    decoration: InputDecoration(
+                      labelText: 'Cantidad *',
+                      border: const OutlineInputBorder(),
+                      helperText: _inventarioSel != null
+                          ? 'Máx: ${_inventarioSel!.cantidadActual}'
+                          : null,
+                    ),
+                    keyboardType: TextInputType.number,
+                    validator: (v) {
+                      if (v == null || v.isEmpty)
+                        return 'Requerido';
+                      final n = int.tryParse(v);
+                      if (n == null || n <= 0)
+                        return 'Debe ser > 0';
+                      if (_inventarioSel != null &&
+                          n > _inventarioSel!.cantidadActual) {
+                        return 'Stock insuficiente (máx ${_inventarioSel!.cantidadActual})';
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 12),
+
+                  // ── Motivo ───────────────────────────────
+                  TextFormField(
+                    controller: _motivoCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Motivo *',
+                      border: OutlineInputBorder(),
+                    ),
+                    validator: (v) =>
+                        (v == null || v.trim().isEmpty)
+                            ? 'Requerido'
+                            : null,
+                  ),
+                ],
+              ),
+            ),
           ),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancelar'),
-        ),
-        ElevatedButton(
-          onPressed: _confirmarAgregar,
-          child: const Text('Agregar'),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildEppSelector() {
-    final List<DropdownMenuItem<dynamic>> itemsDropdown = [];
-
-    // --- CONSUMIBLES (InventarioAreaModel) ---
-    itemsDropdown.add(const DropdownMenuItem(
-      enabled: false,
-      child: Text('CONSUMIBLES (En esta Área)', style: TextStyle(fontWeight: FontWeight.bold)),
-    ));
-    itemsDropdown.addAll(widget.provider.consumiblesDisponibles.map((item) {
-      return DropdownMenuItem<InventarioAreaModel>(
-        value: item,
-        // CAMBIO: Mostrar estado
-        child: Text('${item.nombreEpp} (${item.estadoNombre}) - Disp: ${item.cantidadActual}'),
-      );
-    }));
-
-    // --- DURADEROS (Ahora también InventarioAreaModel) ---
-    itemsDropdown.add(const DropdownMenuItem(
-      enabled: false,
-      child: Text('DURADEROS (En esta Área)', style: TextStyle(fontWeight: FontWeight.bold)),
-    ));
-    itemsDropdown.addAll(widget.provider.duraderosDisponibles.map((item) {
-      return DropdownMenuItem<InventarioAreaModel>( 
-        value: item,
-         // CAMBIO: Mostrar estado
-        child: Text('${item.nombreEpp} (${item.estadoNombre}) - Disp: ${item.cantidadActual}'),
-      );
-    }));
-
-    // Mensaje si no hay stock de NADA
-    if (widget.provider.consumiblesDisponibles.isEmpty && widget.provider.duraderosDisponibles.isEmpty) {
-      itemsDropdown.add(const DropdownMenuItem(
-        enabled: false,
-        child: Text('No hay EPPs con stock usable en esta área.'),
-      ));
-    }
-
-    return DropdownButtonFormField<dynamic>(
-      decoration: const InputDecoration(labelText: 'Seleccionar EPP *'),
-      isExpanded: true,
-      items: itemsDropdown,
-      onChanged: (value) => _onEppSeleccionado(value),
-      validator: (_) => _eppSeleccionado == null ? 'Seleccione un EPP' : null,
-    );
-  }
-
-  Widget _buildCantidadFields() {
-    return TextFormField(
-      controller: _cantidadController,
-      decoration: InputDecoration(
-        labelText: 'Cantidad *',
-        helperText: 'Max: ${_inventarioSeleccionado?.cantidadActual ?? 0}',
-      ),
-      keyboardType: TextInputType.number,
-      validator: (val) {
-        if (val == null || val.isEmpty) return 'Requerido';
-        final cant = int.tryParse(val);
-        if (cant == null || cant <= 0) return 'Cantidad > 0';
-        if (cant > (_inventarioSeleccionado?.cantidadActual ?? 0)) {
-          return 'Stock insuficiente';
-        }
-        return null;
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancelar')),
+            ElevatedButton(
+              onPressed: _confirmarAgregar,
+              style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white),
+              child: const Text('Agregar'),
+            ),
+          ],
+        );
       },
     );
   }
 }
-*/

@@ -8,27 +8,25 @@ import '../../core/constants/api_constants.dart';
 
 class AuthRepository {
   final ApiService _apiService;
-  
+
   AuthRepository(this._apiService);
-  
-  // Login
+
   Future<AuthResponse> login(String nombreUsuario, String contrasena) async {
     final request = AuthRequest(
       nombreUsuario: nombreUsuario,
       contrasena: contrasena,
     );
-    
+
     final response = await _apiService.post(
       ApiConstants.login,
       data: request.toJson(),
     );
-    
+
     final authResponse = AuthResponse.fromJson(response.data);
-    
-    // Guardar tokens y datos del usuario
+
     await SecureStorageService.saveToken(authResponse.token);
     await SecureStorageService.saveRefreshToken(authResponse.refreshToken);
-    
+
     final userData = UserModel(
       userId: authResponse.usuarioId,
       nombreUsuario: authResponse.nombreUsuario,
@@ -36,11 +34,10 @@ class AuthRepository {
       roles: authResponse.roles,
     );
     await SecureStorageService.saveUserData(jsonEncode(userData.toJson()));
-    
+
     return authResponse;
   }
-  
-  // Logout
+
   Future<void> logout() async {
     try {
       await _apiService.post(ApiConstants.logout);
@@ -50,26 +47,23 @@ class AuthRepository {
       await SecureStorageService.clearAll();
     }
   }
-  
-  // Forgot Password
-  Future<void> forgotPassword(String email) async {
-    final request = ForgotPasswordRequest(email: email);
+
+  /// CORRECCIÓN Sprint 4: se pasa el valor al campo 'usernameOrEmail'
+  Future<void> forgotPassword(String usernameOrEmail) async {
+    final request = ForgotPasswordRequest(usernameOrEmail: usernameOrEmail);
     await _apiService.post(
       ApiConstants.forgotPassword,
       data: request.toJson(),
     );
   }
-  
-  // Get current user
+
   Future<UserModel?> getCurrentUser() async {
     final userDataString = await SecureStorageService.getUserData();
     if (userDataString == null) return null;
-    
     final userData = jsonDecode(userDataString);
     return UserModel.fromJson(userData);
   }
-  
-  // Check if logged in
+
   Future<bool> isLoggedIn() async {
     return await SecureStorageService.hasToken();
   }

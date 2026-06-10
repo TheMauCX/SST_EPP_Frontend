@@ -1,31 +1,45 @@
+// ============================================================
+// catalogo_screen.dart  —  Sprint 5
+// FIX: en móvil el FAB ya no tapa el PaginationBar.
+//   Se eliminó el floatingActionButton y se añade un botón
+//   "Nuevo EPP" dentro de la barra de filtros en móvil también.
+//   El PaginationBar queda dentro de la Column principal
+//   antes del Expanded, asegurando visibilidad.
+// ============================================================
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../data/models/catalogo_epp_model.dart';
 import '../../providers/catalogo_provider.dart';
 import '../../providers/auth_provider.dart';
+import '../../../core/constants/app_colors.dart';
+import '../../widgets/pagination_bar.dart';
 import 'widgets/catalogo_form_dialog.dart';
+import 'widgets/epp_detalle_dialog.dart';
 
 class CatalogoScreen extends StatefulWidget {
-  const CatalogoScreen({Key? key}) : super(key: key);
+  const CatalogoScreen({super.key});
 
   @override
   State<CatalogoScreen> createState() => _CatalogoScreenState();
 }
 
 class _CatalogoScreenState extends State<CatalogoScreen> {
-  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+  final _scaffoldKey = GlobalKey<ScaffoldState>();
   bool _isSidebarOpen = true;
 
-  final TextEditingController _searchCtrl = TextEditingController();
-  String _searchQuery = '';
-  String? _selectedFabricante = 'Todos';
-  String? _selectedTipoUso = 'Todos';
+  final _searchCtrl = TextEditingController();
+  String _query = '';
+  String? _fabricante = 'Todos';
+  String? _tipoUso = 'Todos';
+  String? _estadoFiltro = 'Todos';
+  FiltroRotacion _rotacion = FiltroRotacion.todos;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      Provider.of<CatalogoProvider>(context, listen: false).cargarCatalogo();
+      context.read<CatalogoProvider>().cargarCatalogo();
     });
   }
 
@@ -35,21 +49,18 @@ class _CatalogoScreenState extends State<CatalogoScreen> {
     super.dispose();
   }
 
-  void _mostrarFormulario([dynamic epp]) {
+  void _mostrarFormulario([CatalogoEpp? epp]) {
     showDialog(
       context: context,
-      builder: (context) => CatalogoFormDialog(eppToEdit: epp),
+      barrierDismissible: false,
+      builder: (_) => CatalogoFormDialog(eppToEdit: epp),
     );
   }
 
-  void _mostrarAlerta(String mensaje, {bool esError = false}) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(mensaje),
-        backgroundColor: esError ? Colors.red : Colors.green,
-        behavior: SnackBarBehavior.floating,
-      ),
+  void _mostrarDetalle(CatalogoEpp epp) {
+    showDialog(
+      context: context,
+      builder: (_) => EppDetalleDialog(epp: epp),
     );
   }
 
@@ -58,29 +69,25 @@ class _CatalogoScreenState extends State<CatalogoScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Eliminar EPP'),
-        content: Text('¿Estás seguro de eliminar "$nombre" del catálogo?'),
+        content: Text('¿Eliminar "$nombre" del catálogo?'),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancelar'),
-          ),
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancelar')),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
             onPressed: () async {
-              Navigator.of(ctx).pop();
-              final provider = Provider.of<CatalogoProvider>(
-                context,
-                listen: false,
-              );
-              final exito = await provider.eliminarEpp(id);
-              if (exito) {
-                _mostrarAlerta('El EPP "$nombre" fue eliminado.');
-              } else {
-                _mostrarAlerta(
-                  provider.errorMessage ?? 'Error al eliminar.',
-                  esError: true,
-                );
-              }
+              Navigator.pop(ctx);
+              final provider = context.read<CatalogoProvider>();
+              final ok = await provider.eliminarEpp(id);
+              if (!mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                content: Text(ok
+                    ? 'EPP "$nombre" eliminado'
+                    : provider.errorMessage ?? 'Error'),
+                backgroundColor: ok ? AppColors.success : AppColors.error,
+                behavior: SnackBarBehavior.floating,
+              ));
             },
             child: const Text('Eliminar', style: TextStyle(color: Colors.white)),
           ),
@@ -90,13 +97,31 @@ class _CatalogoScreenState extends State<CatalogoScreen> {
   }
 
   List<String> _getFabricantes(List<CatalogoEpp> epps) {
-    final Set<String> fabs = {'Todos'};
-    for (var epp in epps) {
-      if (epp.fabricante.isNotEmpty) fabs.add(epp.fabricante);
+    final set = <String>{'Todos'};
+    for (final e in epps) {
+      if (e.fabricante.isNotEmpty) set.add(e.fabricante);
     }
-    final list = fabs.toList();
-    list.sort(); 
-    return list;
+    return set.toList()..sort();
+  }
+
+  List<CatalogoEpp> _filtrar(List<CatalogoEpp> todos) {
+    return todos.where((e) {
+      final q = _query.toLowerCase();
+      final matchQ = q.isEmpty ||
+          e.nombreEpp.toLowerCase().contains(q) ||
+          e.fabricante.toLowerCase().contains(q) ||
+          (e.aprobacionesNormas?.toLowerCase().contains(q) ?? false) ||
+          (e.color?.toLowerCase().contains(q) ?? false) ||
+          e.normasAplicables.any((n) =>
+              n.codigo.toLowerCase().contains(q) ||
+              n.nombreCorto.toLowerCase().contains(q));
+      final matchFab = _fabricante == 'Todos' || e.fabricante == _fabricante;
+      final matchTipo = _tipoUso == 'Todos' || e.tipoUso == _tipoUso;
+      final matchEstado = _estadoFiltro == 'Todos' ||
+          (_estadoFiltro == 'Activos' && e.activo) ||
+          (_estadoFiltro == 'Inactivos' && !e.activo);
+      return matchQ && matchFab && matchTipo && matchEstado;
+    }).toList();
   }
 
   @override
@@ -121,29 +146,29 @@ class _CatalogoScreenState extends State<CatalogoScreen> {
             }
           },
         ),
-        title: const Text(
-          'Catálogo de EPPs',
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
+        title: const Text('Catálogo de EPPs',
+            style: TextStyle(fontWeight: FontWeight.bold)),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
-            tooltip: 'Actualizar Catálogo',
-            onPressed: () => Provider.of<CatalogoProvider>(
-              context,
-              listen: false,
-            ).cargarCatalogo(),
+            tooltip: 'Actualizar',
+            onPressed: () => context
+                .read<CatalogoProvider>()
+                .cargarCatalogo(filtro: _rotacion),
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: 8),
         ],
       ),
-      drawer: isDesktop ? null : Drawer(child: _buildSidebarMenu(context, authProvider)),
+      drawer: isDesktop
+          ? null
+          : Drawer(child: _buildSidebar(context, authProvider)),
+      // ── Sin floatingActionButton — el botón está dentro de _FiltrosBar ──
       body: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (isDesktop)
             AnimatedContainer(
-              duration: const Duration(milliseconds: 300),
+              duration: const Duration(milliseconds: 280),
               curve: Curves.easeInOut,
               width: _isSidebarOpen ? 260 : 0,
               child: SingleChildScrollView(
@@ -153,42 +178,35 @@ class _CatalogoScreenState extends State<CatalogoScreen> {
                   width: 260,
                   child: Container(
                     color: Colors.white,
-                    child: _buildSidebarMenu(context, authProvider),
+                    child: _buildSidebar(context, authProvider),
                   ),
                 ),
               ),
             ),
-          Expanded(child: _buildMainContent(context)),
+          Expanded(child: _buildContent(context)),
         ],
       ),
-      floatingActionButton: !isDesktop
-          ? FloatingActionButton(
-              onPressed: () => _mostrarFormulario(),
-              child: const Icon(Icons.add),
-            )
-          : null,
     );
   }
 
-  // =========================================================================
-  // MENÚ LATERAL (SIDEBAR / DRAWER)
-  // =========================================================================
-  Widget _buildSidebarMenu(BuildContext context, AuthProvider authProvider) {
-    final user = authProvider.user;
+  Widget _buildSidebar(BuildContext context, AuthProvider auth) {
+    final user = auth.user;
     return Column(
       children: [
         UserAccountsDrawerHeader(
           decoration: BoxDecoration(color: Colors.blueGrey[900]),
-          accountName: Text(
-            user?.nombreUsuario ?? 'Usuario',
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-          ),
-          accountEmail: Text(user?.displayRole ?? 'Administrador', style: const TextStyle(color: Colors.amber)),
+          accountName: Text(user?.displayName ?? 'Usuario',
+              style: const TextStyle(fontWeight: FontWeight.bold)),
+          accountEmail: Text(user?.displayRole ?? '',
+              style: const TextStyle(color: Colors.amber)),
           currentAccountPicture: CircleAvatar(
             backgroundColor: Colors.white,
             child: Text(
-              user?.nombreUsuario.substring(0, 1).toUpperCase() ?? 'U',
-              style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.blueGrey[900]),
+              user?.initials ?? 'U',
+              style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.blueGrey[900]),
             ),
           ),
         ),
@@ -196,318 +214,557 @@ class _CatalogoScreenState extends State<CatalogoScreen> {
           child: ListView(
             padding: EdgeInsets.zero,
             children: [
-              _buildMenuItem(Icons.dashboard, 'Dashboard', () {
-                Navigator.pushReplacementNamed(context, '/home');
-              }),
-              _buildMenuItem(Icons.book, 'Catálogo de EPPs', () {
-                // Ya estamos aquí, solo cerramos en móvil
-                if (!MediaQuery.of(context).size.width.isFinite || MediaQuery.of(context).size.width <= 900) {
+              _navItem(Icons.dashboard_outlined, 'Dashboard',
+                  () => Navigator.pushReplacementNamed(context, '/home')),
+              _navItem(Icons.book_outlined, 'Catálogo de EPPs', () {
+                if (MediaQuery.of(context).size.width <= 900) {
                   Navigator.pop(context);
                 }
-              }),
-              _buildMenuItem(Icons.inventory_2, 'Inventario Central', () {
-                Navigator.pushReplacementNamed(context, '/inventario');
-              }),
-              _buildMenuItem(Icons.business, 'Gestión de Áreas', () {
-                Navigator.pushReplacementNamed(context, '/areas');
-              }),
+              }, selected: true),
+              _navItem(Icons.inventory_2_outlined, 'Inventario Central',
+                  () => Navigator.pushReplacementNamed(context, '/inventario')),
+              _navItem(Icons.business_outlined, 'Gestión de Áreas',
+                  () => Navigator.pushReplacementNamed(context, '/areas')),
+              _navItem(Icons.bar_chart_outlined, 'Reportes',
+                  () => Navigator.pushReplacementNamed(context, '/dashboard')),
             ],
           ),
         ),
-        const Divider(),
+        const Divider(height: 1),
         ListTile(
           leading: const Icon(Icons.logout, color: Colors.red),
-          title: const Text('Cerrar Sesión', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
+          title: const Text('Cerrar Sesión',
+              style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
           onTap: () async {
-            final confirm = await showDialog<bool>(
+            final ok = await showDialog<bool>(
               context: context,
-              builder: (context) => AlertDialog(
+              builder: (ctx) => AlertDialog(
                 title: const Text('Cerrar Sesión'),
-                content: const Text('¿Estás seguro de que deseas salir del sistema?'),
+                content: const Text('¿Deseas salir del sistema?'),
                 actions: [
-                  TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
+                  TextButton(
+                      onPressed: () => Navigator.pop(ctx, false),
+                      child: const Text('Cancelar')),
                   ElevatedButton(
-                    onPressed: () => Navigator.pop(context, true),
+                    onPressed: () => Navigator.pop(ctx, true),
                     style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-                    child: const Text('Cerrar Sesión', style: TextStyle(color: Colors.white)),
+                    child: const Text('Salir',
+                        style: TextStyle(color: Colors.white)),
                   ),
                 ],
               ),
             );
-            if (confirm == true && context.mounted) {
-              await authProvider.logout();
-              if (context.mounted) Navigator.pushReplacementNamed(context, '/login');
+            if (ok == true && context.mounted) {
+              await auth.logout();
+              if (context.mounted) {
+                Navigator.pushReplacementNamed(context, '/');
+              }
             }
           },
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
       ],
     );
   }
 
-  Widget _buildMenuItem(IconData icon, String title, VoidCallback onTap) {
+  Widget _navItem(IconData icon, String title, VoidCallback onTap,
+      {bool selected = false}) {
     return ListTile(
-      leading: Icon(icon, color: Colors.blueGrey[700]),
-      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w500)),
+      leading:
+          Icon(icon, color: selected ? AppColors.primary : Colors.blueGrey[600]),
+      title: Text(title,
+          style: TextStyle(
+              fontWeight: selected ? FontWeight.bold : FontWeight.w500,
+              color: selected ? AppColors.primary : null)),
+      tileColor: selected ? AppColors.primary.withOpacity(0.06) : null,
       onTap: onTap,
     );
   }
 
-  // =========================================================================
-  // CONTENIDO PRINCIPAL
-  // =========================================================================
-  Widget _buildMainContent(BuildContext context) {
+  Widget _buildContent(BuildContext context) {
     return Consumer<CatalogoProvider>(
-      builder: (context, provider, child) {
-        if (provider.isLoading) {
+      builder: (_, provider, __) {
+        if (provider.isLoading && provider.catalogoEpps.isEmpty) {
           return const Center(child: CircularProgressIndicator());
         }
-
         if (provider.errorMessage != null && provider.catalogoEpps.isEmpty) {
           return Center(
-            child: Text(
-              'Error: ${provider.errorMessage}',
-              style: const TextStyle(color: Colors.red),
-            ),
+            child: Text('Error: ${provider.errorMessage}',
+                style: const TextStyle(color: Colors.red)),
           );
         }
 
-        final fabricantesDisponibles = _getFabricantes(provider.catalogoEpps);
-
-        final listaFiltrada = provider.catalogoEpps.where((epp) {
-          final matchSearch = epp.nombreEpp.toLowerCase().contains(_searchQuery.toLowerCase()) ||
-                              epp.caracteristicas.toLowerCase().contains(_searchQuery.toLowerCase());
-          final matchFabricante = _selectedFabricante == 'Todos' || epp.fabricante == _selectedFabricante;
-          final matchTipo = _selectedTipoUso == 'Todos' || epp.tipoUso == _selectedTipoUso;
-          return matchSearch && matchFabricante && matchTipo;
-        }).toList();
+        final fabricantes = _getFabricantes(provider.catalogoEpps);
+        final filtrados = _filtrar(provider.catalogoEpps);
 
         return Column(
           children: [
-            Container(
-              padding: const EdgeInsets.all(16.0),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                boxShadow: [
-                  BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 4, offset: const Offset(0, 2)),
-                ],
-              ),
-              child: Wrap(
-                spacing: 16,
-                runSpacing: 16,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  SizedBox(
-                    width: 300,
-                    child: TextField(
-                      controller: _searchCtrl,
-                      decoration: InputDecoration(
-                        hintText: 'Buscar EPP...',
-                        prefixIcon: const Icon(Icons.search),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                        filled: true,
-                        fillColor: Colors.grey[100],
-                      ),
-                      onChanged: (val) => setState(() => _searchQuery = val),
-                    ),
-                  ),
-                  SizedBox(
-                    width: 220,
-                    child: DropdownButtonFormField<String>(
-                      isExpanded: true,
-                      decoration: InputDecoration(
-                        labelText: 'Fabricante',
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-                      ),
-                      value: fabricantesDisponibles.contains(_selectedFabricante) ? _selectedFabricante : 'Todos',
-                      items: fabricantesDisponibles.map((f) {
-                        return DropdownMenuItem<String>(
-                          value: f,
-                          child: Text(f, overflow: TextOverflow.ellipsis),
-                        );
-                      }).toList(),
-                      onChanged: (val) {
-                        setState(() => _selectedFabricante = val);
-                      },
-                    ),
-                  ),
-                  SizedBox(
-                    width: 200,
-                    child: DropdownButtonFormField<String>(
-                      decoration: InputDecoration(
-                        labelText: 'Tipo de Uso',
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                      ),
-                      value: _selectedTipoUso,
-                      items: const [
-                        DropdownMenuItem(value: 'Todos', child: Text('Todos los tipos')),
-                        DropdownMenuItem(value: 'DURADERO', child: Text('DURADERO')),
-                        DropdownMenuItem(value: 'CONSUMIBLE', child: Text('CONSUMIBLE')),
-                      ],
-                      onChanged: (val) => setState(() => _selectedTipoUso = val),
-                    ),
-                  ),
-                  if (MediaQuery.of(context).size.width > 600)
-                    ElevatedButton.icon(
-                      icon: const Icon(Icons.add),
-                      label: const Text('Registrar EPP'),
-                      style: ElevatedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                      ),
-                      onPressed: () => _mostrarFormulario(),
-                    ),
-                ],
-              ),
+            // ── Filtros + botón Nuevo (siempre visible, incluso en móvil) ──
+            _FiltrosBar(
+              searchCtrl: _searchCtrl,
+              fabricantes: fabricantes,
+              fabricanteSel:
+                  fabricantes.contains(_fabricante) ? _fabricante : 'Todos',
+              tipoUsoSel: _tipoUso,
+              estadoSel: _estadoFiltro,
+              rotacionSel: _rotacion,
+              onSearch: (v) => setState(() => _query = v),
+              onFabricante: (v) => setState(() => _fabricante = v),
+              onTipoUso: (v) => setState(() => _tipoUso = v),
+              onEstado: (v) => setState(() => _estadoFiltro = v),
+              onRotacion: (v) {
+                setState(() => _rotacion = v);
+                provider.cambiarFiltroRotacion(v);
+              },
+              // Siempre pasamos el callback (en móvil y desktop)
+              onNuevo: () => _mostrarFormulario(),
+              totalFiltrados: filtrados.length,
+              totalTotal: provider.totalElementos,
             ),
 
-            // Tarjetas Grid
+            // ── Grid / lista ────────────────────────────────────────────
             Expanded(
-              child: listaFiltrada.isEmpty
-                  ? const Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.inventory_2_outlined, size: 64, color: Colors.grey),
-                          SizedBox(height: 16),
-                          Text('No se encontraron EPPs.', style: TextStyle(fontSize: 18, color: Colors.grey)),
-                        ],
-                      ),
-                    )
-                  : Padding(
-                      padding: const EdgeInsets.all(16.0),
-                      child: LayoutBuilder(
-                        builder: (context, constraints) {
-                          int columns = 1;
-                          if (constraints.maxWidth > 1200) {
-                            columns = 4;
-                          } else if (constraints.maxWidth > 900) {
-                            columns = 3;
-                          } else if (constraints.maxWidth > 600) {
-                            columns = 2;
-                          }
-
-                          return GridView.builder(
-                            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: columns,
-                              crossAxisSpacing: 16,
-                              mainAxisSpacing: 16,
-                              childAspectRatio: 0.80,
-                            ),
-                            itemCount: listaFiltrada.length,
-                            itemBuilder: (context, index) {
-                              return _buildEppCard(listaFiltrada[index]);
-                            },
-                          );
-                        },
-                      ),
+              child: filtrados.isEmpty
+                  ? const _EmptyState()
+                  : _EppGrid(
+                      epps: filtrados,
+                      onDetalle: _mostrarDetalle,
+                      onEdit: _mostrarFormulario,
+                      onDelete: _confirmarEliminacion,
                     ),
+            ),
+
+            // ── Paginación — SIEMPRE visible debajo del contenido ───────
+            PaginationBar(
+              paginaActual: provider.paginaActual,
+              totalPaginas: provider.totalPaginas,
+              totalElementos: provider.totalElementos,
+              tamanioPagina: provider.tamanioPagina,
+              isLoading: provider.isLoading,
+              onPaginaCambia: provider.irAPagina,
+              onTamanioCambia: provider.cambiarTamanio,
             ),
           ],
         );
       },
     );
   }
+}
 
-  Widget _buildEppCard(CatalogoEpp epp) {
-    final bool isActivo = epp.activo;
+// ── Barra de filtros ──────────────────────────────────────────────────────
 
+class _FiltrosBar extends StatelessWidget {
+  final TextEditingController searchCtrl;
+  final List<String> fabricantes;
+  final String? fabricanteSel;
+  final String? tipoUsoSel;
+  final String? estadoSel;
+  final FiltroRotacion rotacionSel;
+  final ValueChanged<String> onSearch;
+  final ValueChanged<String?> onFabricante;
+  final ValueChanged<String?> onTipoUso;
+  final ValueChanged<String?> onEstado;
+  final ValueChanged<FiltroRotacion> onRotacion;
+  final VoidCallback onNuevo;
+  final int totalFiltrados;
+  final int totalTotal;
+
+  const _FiltrosBar({
+    required this.searchCtrl,
+    required this.fabricantes,
+    required this.fabricanteSel,
+    required this.tipoUsoSel,
+    required this.estadoSel,
+    required this.rotacionSel,
+    required this.onSearch,
+    required this.onFabricante,
+    required this.onTipoUso,
+    required this.onEstado,
+    required this.onRotacion,
+    required this.onNuevo,
+    required this.totalFiltrados,
+    required this.totalTotal,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        boxShadow: [
+          BoxShadow(
+              color: Colors.black.withOpacity(0.04),
+              blurRadius: 4,
+              offset: const Offset(0, 2)),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Búsqueda + botón nuevo (siempre visible)
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: searchCtrl,
+                  decoration: InputDecoration(
+                    hintText: 'Buscar por nombre, fabricante, norma…',
+                    prefixIcon: const Icon(Icons.search, size: 20),
+                    suffixIcon: searchCtrl.text.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.clear, size: 18),
+                            onPressed: () {
+                              searchCtrl.clear();
+                              onSearch('');
+                            })
+                        : null,
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8)),
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 10),
+                    filled: true,
+                    fillColor: Colors.grey[50],
+                  ),
+                  onChanged: onSearch,
+                ),
+              ),
+              const SizedBox(width: 10),
+              // Botón siempre visible (no floatingActionButton)
+              ElevatedButton.icon(
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('Nuevo EPP'),
+                style: ElevatedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 14),
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white),
+                onPressed: onNuevo,
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+
+          // Chips de filtro
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _FilterDrop<String>(
+                  icon: Icons.factory_outlined,
+                  value: fabricanteSel ?? 'Todos',
+                  items: fabricantes,
+                  itemLabel: (v) => v,
+                  onChanged: onFabricante,
+                ),
+                const SizedBox(width: 8),
+                _FilterDrop<String>(
+                  icon: Icons.category_outlined,
+                  value: tipoUsoSel ?? 'Todos',
+                  items: const ['Todos', 'DURADERO', 'CONSUMIBLE'],
+                  itemLabel: (v) => v,
+                  onChanged: onTipoUso,
+                ),
+                const SizedBox(width: 8),
+                _FilterDrop<String>(
+                  icon: Icons.toggle_on_outlined,
+                  value: estadoSel ?? 'Todos',
+                  items: const ['Todos', 'Activos', 'Inactivos'],
+                  itemLabel: (v) => v,
+                  onChanged: onEstado,
+                ),
+                const SizedBox(width: 8),
+                _FilterDrop<FiltroRotacion>(
+                  icon: Icons.rotate_right_outlined,
+                  value: rotacionSel,
+                  items: FiltroRotacion.values,
+                  itemLabel: (v) => switch (v) {
+                    FiltroRotacion.todos => 'Todas las rotaciones',
+                    FiltroRotacion.alta => 'Alta rotación',
+                    FiltroRotacion.nula => 'Sin movimiento',
+                  },
+                  onChanged: (v) => v != null ? onRotacion(v) : null,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '$totalFiltrados de $totalTotal EPPs',
+            style: TextStyle(fontSize: 12, color: Colors.grey[500]),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FilterDrop<T> extends StatelessWidget {
+  final IconData icon;
+  final T value;
+  final List<T> items;
+  final String Function(T) itemLabel;
+  final ValueChanged<T?> onChanged;
+
+  const _FilterDrop({
+    required this.icon,
+    required this.value,
+    required this.items,
+    required this.itemLabel,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final label = itemLabel(value);
+    final isActive = label != 'Todos' && label != 'Todas las rotaciones';
+
+    return Container(
+      height: 36,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: isActive ? AppColors.primary.withOpacity(0.1) : Colors.grey[100],
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+            color: isActive
+                ? AppColors.primary.withOpacity(0.4)
+                : Colors.grey.shade300),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<T>(
+          value: value,
+          isDense: true,
+          icon: const Icon(Icons.keyboard_arrow_down, size: 16),
+          style: TextStyle(
+              fontSize: 12,
+              color: isActive ? AppColors.primary : Colors.black87,
+              fontWeight: isActive ? FontWeight.w600 : FontWeight.normal),
+          items: items
+              .map((item) => DropdownMenuItem(
+                    value: item,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(icon, size: 13, color: Colors.grey[600]),
+                        const SizedBox(width: 5),
+                        Text(itemLabel(item),
+                            style: const TextStyle(fontSize: 12)),
+                      ],
+                    ),
+                  ))
+              .toList(),
+          onChanged: onChanged,
+        ),
+      ),
+    );
+  }
+}
+
+// ── Grid de tarjetas ──────────────────────────────────────────────────────
+
+class _EppGrid extends StatelessWidget {
+  final List<CatalogoEpp> epps;
+  final void Function(CatalogoEpp) onDetalle;
+  final void Function(CatalogoEpp) onEdit;
+  final void Function(int, String) onDelete;
+
+  const _EppGrid({
+    required this.epps,
+    required this.onDetalle,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (_, c) {
+      final cols = c.maxWidth > 1100
+          ? 4
+          : c.maxWidth > 800
+              ? 3
+              : c.maxWidth > 500
+                  ? 2
+                  : 1;
+      return GridView.builder(
+        padding: const EdgeInsets.all(16),
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: cols,
+          crossAxisSpacing: 14,
+          mainAxisSpacing: 14,
+          childAspectRatio: 0.72,
+        ),
+        itemCount: epps.length,
+        itemBuilder: (_, i) => _EppCard(
+          epp: epps[i],
+          onDetalle: () => onDetalle(epps[i]),
+          onEdit: () => onEdit(epps[i]),
+          onDelete: () => onDelete(epps[i].eppId!, epps[i].nombreEpp),
+        ),
+      );
+    });
+  }
+}
+
+class _EppCard extends StatelessWidget {
+  final CatalogoEpp epp;
+  final VoidCallback onDetalle;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
+  const _EppCard({
+    required this.epp,
+    required this.onDetalle,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  @override
+  Widget build(BuildContext context) {
     return Card(
-      elevation: 3,
+      elevation: 2,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: isActivo ? BorderSide.none : BorderSide(color: Colors.red.withOpacity(0.5), width: 2),
+        side: epp.activo
+            ? BorderSide.none
+            : BorderSide(color: Colors.red.withOpacity(0.4), width: 1.5),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Imagen
           Expanded(
             flex: 4,
             child: Stack(
               fit: StackFit.expand,
               children: [
-                epp.fotoReferencia != null && epp.fotoReferencia!.isNotEmpty
-                    ? Image.network(
-                        epp.fotoReferencia!,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) => Container(
-                          color: Colors.grey[200],
-                          child: const Icon(Icons.broken_image, size: 50, color: Colors.grey),
-                        ),
-                      )
-                    : Container(
-                        color: Colors.blueGrey[50],
-                        child: const Icon(Icons.security, size: 60, color: Colors.blueGrey),
-                      ),
-
+                epp.fotoReferencia?.isNotEmpty == true
+                    ? Image.network(epp.fotoReferencia!, fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => _imgPlaceholder())
+                    : _imgPlaceholder(),
                 Positioned(
-                  top: 8,
-                  right: 8,
+                  top: 8, right: 8,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                     decoration: BoxDecoration(
-                      color: isActivo ? Colors.green : Colors.red,
-                      borderRadius: BorderRadius.circular(12),
+                      color: epp.activo ? Colors.green : Colors.red,
+                      borderRadius: BorderRadius.circular(10),
                     ),
                     child: Text(
-                      isActivo ? 'ACTIVO' : 'INACTIVO',
-                      style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                      epp.activo ? 'ACTIVO' : 'INACTIVO',
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9,
+                          fontWeight: FontWeight.bold),
                     ),
                   ),
                 ),
+                if (epp.tieneFichaTecnica)
+                  Positioned(
+                    top: 8, left: 8,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: Colors.blue.withOpacity(0.85),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.picture_as_pdf,
+                              color: Colors.white, size: 10),
+                          SizedBox(width: 3),
+                          Text('PDF',
+                              style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.bold)),
+                        ],
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
 
+          // Info
           Expanded(
             flex: 5,
             child: Padding(
-              padding: const EdgeInsets.all(12.0),
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     epp.nombreEpp,
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                    style: const TextStyle(
+                        fontWeight: FontWeight.bold, fontSize: 14),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  const SizedBox(height: 8),
-
+                  const SizedBox(height: 6),
                   Wrap(
                     spacing: 4,
+                    runSpacing: 4,
                     children: [
-                      _buildBadge(epp.fabricante, Colors.blueGrey),
-                      _buildBadge(epp.tipoUso, epp.tipoUso == 'DURADERO' ? Colors.teal : Colors.orange),
+                      if (epp.fabricante.isNotEmpty)
+                        _SmallBadge(epp.fabricante, Colors.blueGrey),
+                      _SmallBadge(
+                          epp.tipoUso,
+                          epp.tipoUso == 'DURADERO'
+                              ? Colors.teal
+                              : Colors.orange),
+                      if (epp.color != null && epp.color!.isNotEmpty)
+                        _SmallBadge(epp.color!, Colors.purple),
+                      if (epp.tieneTallas)
+                        _SmallBadge(
+                            '${epp.tallasDisponibles.length} tallas', Colors.indigo),
+                      // Mostrar normas como chips pequeños
+                      if (epp.tieneNormas)
+                        _SmallBadge(
+                            '${epp.normasAplicables.length} norma(s)', Colors.green.shade700),
                     ],
                   ),
-                  const SizedBox(height: 8),
-
-                  Text(
-                    epp.caracteristicas,
-                    style: TextStyle(color: Colors.grey[600], fontSize: 13),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
                   const Spacer(),
-
-                  const Divider(),
+                  const Divider(height: 10),
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       TextButton.icon(
-                        icon: const Icon(Icons.edit, size: 18),
-                        label: const Text('Editar'),
-                        onPressed: () => _mostrarFormulario(epp),
+                        icon: const Icon(Icons.info_outline, size: 15),
+                        label: const Text('Detalle',
+                            style: TextStyle(fontSize: 12)),
+                        onPressed: onDetalle,
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          foregroundColor: AppColors.info,
+                        ),
                       ),
-                      IconButton(
-                        icon: const Icon(Icons.delete_outline, color: Colors.red),
-                        tooltip: 'Eliminar',
-                        onPressed: () => _confirmarEliminacion(epp.eppId!, epp.nombreEpp),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          InkWell(
+                            onTap: onEdit,
+                            borderRadius: BorderRadius.circular(6),
+                            child: Padding(
+                              padding: const EdgeInsets.all(6),
+                              child: Icon(Icons.edit_outlined,
+                                  size: 18, color: Colors.grey[600]),
+                            ),
+                          ),
+                          const SizedBox(width: 2),
+                          InkWell(
+                            onTap: onDelete,
+                            borderRadius: BorderRadius.circular(6),
+                            child: const Padding(
+                              padding: EdgeInsets.all(6),
+                              child: Icon(Icons.delete_outline,
+                                  size: 18, color: Colors.red),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -520,7 +777,21 @@ class _CatalogoScreenState extends State<CatalogoScreen> {
     );
   }
 
-  Widget _buildBadge(String text, Color color) {
+  Widget _imgPlaceholder() => Container(
+        color: Colors.blueGrey[50],
+        child: const Center(
+            child: Icon(Icons.security, size: 48, color: Colors.blueGrey)),
+      );
+}
+
+class _SmallBadge extends StatelessWidget {
+  final String text;
+  final Color color;
+
+  const _SmallBadge(this.text, this.color);
+
+  @override
+  Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
@@ -528,9 +799,27 @@ class _CatalogoScreenState extends State<CatalogoScreen> {
         border: Border.all(color: color.withOpacity(0.5)),
         borderRadius: BorderRadius.circular(4),
       ),
-      child: Text(
-        text,
-        style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.bold),
+      child: Text(text,
+          style: TextStyle(
+              color: color, fontSize: 10, fontWeight: FontWeight.bold)),
+    );
+  }
+}
+
+class _EmptyState extends StatelessWidget {
+  const _EmptyState();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.inventory_2_outlined, size: 64, color: Colors.grey),
+          SizedBox(height: 16),
+          Text('No se encontraron EPPs',
+              style: TextStyle(fontSize: 18, color: Colors.grey)),
+        ],
       ),
     );
   }

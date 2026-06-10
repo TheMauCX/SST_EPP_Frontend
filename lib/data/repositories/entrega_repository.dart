@@ -2,7 +2,7 @@ import '../models/area_model.dart';
 import '../models/catalogo_epp_model.dart';
 import '../models/entrega_model.dart';
 import '../services/api_service.dart';
-/*
+
 class EntregaRepository {
   final ApiService _apiService;
 
@@ -44,35 +44,14 @@ class EntregaRepository {
   /// Obtiene EPPs duraderos del catálogo
   /// GET /api/v1/catalogo-epp/tipo/DURADERO
   /// (Este método ya no es necesario si el provider usa InventarioRepository)
-  Future<List<CatalogoEppModel>> getDuraderosDeCatalogo() async {
+  Future<List<CatalogoEpp>> getDuraderosDeCatalogo() async {
     try {
       final response = await _apiService.get('/catalogo-epp/tipo/DURADERO');
       final List<dynamic> data = response.data;
-      return data.map((json) => CatalogoEppModel.fromJson(json)).toList();
+      return data.map((json) => CatalogoEpp.fromJson(json)).toList();
     } catch (e) {
       throw Exception('Error al cargar EPPs duraderos: ${e.toString()}');
     }
   }
 
-  /// Obtiene instancias (items serializados) disponibles de un EPP durable
-  /// GET /api/v1/instancias-epp/disponibles/epp/{eppId}
-  /// (Asumiremos que este endpoint existe o se creará en el backend)
-  Future<List<InstanciaEppModel>> getInstanciasDisponibles(int eppId) async {
-    try {
-      // Este es el endpoint que el frontend original intentaba llamar
-      // Si no existe, el backend debe crearlo
-      final response = await _apiService.get('/instancias-epp/disponibles/epp/$eppId');
-      final List<dynamic> data = response.data;
-      return data
-          .map((json) => InstanciaEppModel.fromJson(json))
-          .toList();
-    } catch (e) {
-      // Fallback si el endpoint no existe, aunque esto no debería pasar si la lógica es esta
-      if (e.toString().contains('404')) {
-        return [];
-      }
-      throw Exception('Error al cargar instancias: ${e.toString()}');
-    }
-  }
 }
-*/

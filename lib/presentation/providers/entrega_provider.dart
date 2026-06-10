@@ -1,15 +1,21 @@
+// ============================================================
+// entrega_provider.dart  —  Sprint 4e
+// CAMBIO: registrarEntrega ya NO recibe jefeAreaId.
+// El backend obtiene el supervisor del token JWT.
+// ============================================================
+
 import 'package:flutter/foundation.dart';
 import '../../data/models/catalogo_epp_model.dart';
 import '../../data/models/entrega_model.dart';
-import '../../data/models/area_model.dart'; // Importar InventarioAreaModel
+import '../../data/models/area_model.dart';
 import '../../data/repositories/entrega_repository.dart';
-import '../../data/repositories/inventario_repository.dart';
-/*
+import '../../data/repositories/areas_repository.dart';
+
 class EntregaProvider extends ChangeNotifier {
   final EntregaRepository _entregaRepository;
-  final InventarioRepository _inventarioRepository;
+  final AreasRepository _areasRepository;
 
-  EntregaProvider(this._entregaRepository, this._inventarioRepository);
+  EntregaProvider(this._entregaRepository, this._areasRepository);
 
   // Estado
   bool _isLoading = false;
@@ -19,13 +25,10 @@ class EntregaProvider extends ChangeNotifier {
 
   // Datos para la entrega
   List<InventarioAreaModel> _consumiblesDisponibles = [];
-  List<InventarioAreaModel> _duraderosDisponibles = []; 
+  List<InventarioAreaModel> _duraderosDisponibles = [];
 
   // "Carrito" de entrega
   final List<ItemEntregaSeleccionado> _itemsParaEntrega = [];
-  
-  List<InstanciaEppModel> _instanciasDisponibles = [];
-
 
   // Getters
   bool get isLoading => _isLoading;
@@ -36,14 +39,10 @@ class EntregaProvider extends ChangeNotifier {
   List<InventarioAreaModel> get consumiblesDisponibles =>
       _consumiblesDisponibles;
   List<InventarioAreaModel> get duraderosDisponibles =>
-      _duraderosDisponibles; 
-
+      _duraderosDisponibles;
   List<ItemEntregaSeleccionado> get itemsParaEntrega => _itemsParaEntrega;
-  
-  List<InstanciaEppModel> get instanciasDisponibles => _instanciasDisponibles;
 
-
-  // --- LÓGICA DE CARGA (CORREGIDA) ---
+  // ── Carga del catálogo del área ───────────────────────────
 
   Future<void> loadCatalogosParaEntrega(int areaId) async {
     _isLoading = true;
@@ -52,38 +51,19 @@ class EntregaProvider extends ChangeNotifier {
 
     try {
       final inventarioCompleto =
-          await _inventarioRepository.obtenerInventarioPorArea(areaId);
+          await _areasRepository.obtenerInventarioArea(areaId);
 
-      // CAMBIO: Filtramos por 'estadoPermiteUso' en lugar de 'NUEVO'
       final inventarioUtilizable = inventarioCompleto
-          .where((item) => item.estadoPermiteUso == true && item.cantidadActual > 0) 
+          .where((item) =>
+              item.estadoPermiteUso == true && item.cantidadActual > 0)
           .toList();
-      
+
       _consumiblesDisponibles = inventarioUtilizable
           .where((item) => item.tipoUso == TipoUso.CONSUMIBLE)
           .toList();
       _duraderosDisponibles = inventarioUtilizable
           .where((item) => item.tipoUso == TipoUso.DURADERO)
-          .toList(); 
-
-      _isLoading = false;
-      notifyListeners();
-    } catch (e) {
-      _isLoading = false;
-      _errorMessage = _extractErrorMessage(e.toString());
-      notifyListeners();
-    }
-  }
-
-  // --- FUNCIÓN PARA CARGAR INSTANCIAS (para otros flujos) ---
-  Future<void> loadInstanciasDisponibles(int eppId) async {
-    try {
-      _isLoading = true;
-      _errorMessage = null;
-      _instanciasDisponibles = []; 
-      notifyListeners();
-
-      _instanciasDisponibles = await _entregaRepository.getInstanciasDisponibles(eppId);
+          .toList();
     } catch (e) {
       _errorMessage = _extractErrorMessage(e.toString());
     } finally {
@@ -92,11 +72,12 @@ class EntregaProvider extends ChangeNotifier {
     }
   }
 
-  // --- LÓGICA DE REGISTRO ---
+  // ── Registro de entrega ───────────────────────────────────
+  // Sprint 4e: ya no se pasa jefeAreaId; el backend
+  // lo obtiene del token JWT del usuario autenticado.
 
   Future<bool> registrarEntrega({
     required int trabajadorId,
-    required int jefeAreaId,
     required String tipoEntrega,
     required String observaciones,
   }) async {
@@ -115,25 +96,18 @@ class EntregaProvider extends ChangeNotifier {
     try {
       final request = EntregaEppRequestDTO(
         trabajadorId: trabajadorId,
-        jefeAreaId: jefeAreaId,
         tipoEntrega: tipoEntrega,
         observaciones: observaciones,
-        firmaDigital: null, 
-        items: _itemsParaEntrega.map((item) {
-          // CAMBIO: Ahora usa el 'estadoNombre' guardado en el item
-          // en lugar de hardcodear "NUEVO"
-          return item.toRequestDTO();
-        }).toList(),
+        items: _itemsParaEntrega.map((item) => item.toRequestDTO()).toList(),
       );
 
       await _entregaRepository.registrarEntrega(request);
-      
+
       _successMessage = 'Entrega registrada exitosamente';
       _isSubmitting = false;
-      limpiarEntrega(); 
+      limpiarEntrega();
       notifyListeners();
       return true;
-
     } catch (e) {
       _errorMessage = _extractErrorMessage(e.toString());
       _isSubmitting = false;
@@ -142,7 +116,7 @@ class EntregaProvider extends ChangeNotifier {
     }
   }
 
-  // --- LÓGICA DEL CARRITO ---
+  // ── Carrito ───────────────────────────────────────────────
 
   void agregarItem(ItemEntregaSeleccionado item) {
     _itemsParaEntrega.add(item);
@@ -160,14 +134,14 @@ class EntregaProvider extends ChangeNotifier {
     _itemsParaEntrega.clear();
     _consumiblesDisponibles.clear();
     _duraderosDisponibles.clear();
-    _instanciasDisponibles.clear();
     _errorMessage = null;
     _successMessage = null;
     _isLoading = false;
     _isSubmitting = false;
   }
 
-  // --- Helpers ---
+  // ── Helpers ───────────────────────────────────────────────
+
   String _extractErrorMessage(String error) {
     if (error.contains('BusinessException:')) {
       return error.split('BusinessException:')[1].trim();
@@ -181,4 +155,3 @@ class EntregaProvider extends ChangeNotifier {
     notifyListeners();
   }
 }
-*/
