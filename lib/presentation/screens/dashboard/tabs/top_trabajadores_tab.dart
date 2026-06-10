@@ -1,8 +1,7 @@
 // tabs/top_trabajadores_tab.dart
-// Tab 5: Top trabajadores con mayor gasto en EPPs — BarChart horizontal.
+// Tab 5: Top trabajadores con mayor gasto en EPPs — Vista de Lista Proporcional.
 
 import 'package:flutter/material.dart';
-import 'package:fl_chart/fl_chart.dart';
 import 'package:provider/provider.dart';
 import 'package:sst_epp_web/core/constants/app_colors.dart';
 import 'package:sst_epp_web/presentation/providers/reporte_provider.dart';
@@ -20,13 +19,10 @@ class TopTrabajadoresTab extends StatefulWidget {
 }
 
 class _TopTrabajadoresTabState extends State<TopTrabajadoresTab> {
-  int touchedIndex = -1;
-
-  static const _rankColors = [
-    Color(0xFFF59E0B), // oro
-    Color(0xFF94A3B8), // plata
-    Color(0xFFB45309), // bronce
-  ];
+  
+  // Colores extraídos de tu imagen
+  static const Color _top1Color = Color(0xFFFFC107); // Amarillo/Oro
+  static const Color _barColor = Color(0xFF1E3A8A); // Azul oscuro de las barras
 
   @override
   Widget build(BuildContext context) {
@@ -43,28 +39,28 @@ class _TopTrabajadoresTabState extends State<TopTrabajadoresTab> {
         }
 
         final ranking = data.ranking;
+        // Obtenemos el valor máximo para calcular la anchura de las barras
         final maxVal = ranking.isEmpty ? 1.0 : ranking.first.valorAcumulado;
-        final maxX = (maxVal * 1.2).ceilToDouble();
 
         return SingleChildScrollView(
           padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // ---------------- HEADER Y CONTROLES ----------------
               Row(
                 children: [
                   const Expanded(
                     child: DashboardSectionHeader(
                       icon: Icons.emoji_events_outlined,
                       title: 'Trabajadores con mayor gasto en EPPs',
-                      subtitle: 'Ranking por valor total de EPPs recibidos',
+                      subtitle: 'Ranking por valor total de EPPs recibidos (cantidad x precio unitario)',
                     ),
                   ),
                   const SizedBox(width: 16),
                   Row(children: [
                     Text('Mostrar top:',
-                        style:
-                            TextStyle(fontSize: 13, color: Colors.grey[600])),
+                        style: TextStyle(fontSize: 13, color: Colors.grey[600])),
                     const SizedBox(width: 6),
                     DropdownButton<int>(
                       value: rp.topMayorGasto,
@@ -88,254 +84,150 @@ class _TopTrabajadoresTabState extends State<TopTrabajadoresTab> {
               ),
               const SizedBox(height: 16),
 
-              // KPI total
-              DashboardKpiHeader(
-                label: 'Valor total entregado',
-                value:
-                    'S/. ${data.valorTotalEntregado.toStringAsFixed(2)}',
-                color: AppColors.primary,
-                icon: Icons.summarize_outlined,
+              // KPI total (Estilo de la imagen)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                decoration: BoxDecoration(
+                  color: Colors.blue.shade50,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.blue.shade100)
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.summarize_outlined, color: Colors.blue.shade700, size: 20),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Valor total entregado: S/. ${data.valorTotalEntregado.toStringAsFixed(2)}',
+                      style: TextStyle(
+                        color: Colors.blue.shade900,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(height: 24),
 
-              // Horizontal BarChart
+              // ---------------- LISTA DE TRABAJADORES ----------------
               Card(
-                elevation: 4,
-                shadowColor: Colors.black12,
+                elevation: 0,
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16)),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 20, 24, 20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Gasto acumulado por trabajador (S/.)',
-                        style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14,
-                            color: Colors.blueGrey.shade800),
-                      ),
-                      const SizedBox(height: 16),
-                      SizedBox(
-                        height: ranking.length * 75.0,
-                        child: BarChart(
-                          BarChartData(
-                            alignment: BarChartAlignment.spaceAround,
-                            maxY: maxX,
-                            minY: 0,
-                            barTouchData: BarTouchData(
-                              enabled: true,
-                              touchTooltipData: BarTouchTooltipData(
-                                getTooltipColor: (_) =>
-                                    Colors.blueGrey.shade900,
-                                getTooltipItem: (group, gi, rod, ri) {
-                                  final item = ranking[group.x.toInt()];
-                                  return BarTooltipItem(
-                                    'S/. ${item.valorAcumulado.toStringAsFixed(2)}',
-                                    const TextStyle(
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 13),
-                                    children: [
-                                      TextSpan(
-                                        text:
-                                            '\n${item.totalEntregas} entregas',
-                                        style: const TextStyle(
-                                            color: Colors.amber,
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.normal),
-                                      ),
-                                    ],
-                                  );
-                                },
-                              ),
-                              touchCallback: (event, response) {
-                                setState(() {
-                                  touchedIndex =
-                                      (!event.isInterestedForInteractions ||
-                                              response?.spot == null)
-                                          ? -1
-                                          : response!
-                                              .spot!
-                                              .touchedBarGroupIndex;
-                                });
-                              },
+                  borderRadius: BorderRadius.circular(12),
+                  side: BorderSide(color: Colors.grey.shade300),
+                ),
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: ranking.length,
+                  separatorBuilder: (context, index) => const Divider(height: 1),
+                  itemBuilder: (context, index) {
+                    final item = ranking[index];
+                    final isTop1 = index == 0;
+                    // Proporción de esta barra respecto a la mayor
+                    final fraction = item.valorAcumulado / maxVal;
+
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // 1. Badge de Ranking
+                          Container(
+                            width: 32,
+                            height: 32,
+                            decoration: BoxDecoration(
+                              color: isTop1 ? _top1Color : Colors.grey.shade300,
+                              shape: BoxShape.circle,
                             ),
-                            titlesData: FlTitlesData(
-                              show: true,
-                              leftTitles: AxisTitles(
-                                sideTitles: SideTitles(
-                                  showTitles: true,
-                                  reservedSize: 240,
-                                  getTitlesWidget: (value, meta) {
-                                    final idx = value.toInt();
-                                    if (idx < 0 || idx >= ranking.length) {
-                                      return const SizedBox.shrink();
-                                    }
-                                    final item = ranking[idx];
-                                    final isTop3 = idx < 3;
-                                    return SideTitleWidget(
-                                      meta: meta,
-                                      space: 8,
-                                      child: Row(
-                                        children: [
-                                          Container(
-                                            width: 32,
-                                            height: 32,
-                                            decoration: BoxDecoration(
-                                              color: isTop3
-                                                  ? _rankColors[idx]
-                                                  : AppColors.primary
-                                                      .withOpacity(0.1),
-                                              shape: BoxShape.circle,
-                                            ),
-                                            child: Center(
-                                              child: Text(
-                                                '${idx + 1}',
-                                                style: TextStyle(
-                                                  fontSize: 14,
-                                                  fontWeight: FontWeight.bold,
-                                                  color: isTop3
-                                                      ? Colors.white
-                                                      : AppColors.primary,
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 12),
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              mainAxisAlignment:
-                                                  MainAxisAlignment.center,
-                                              children: [
-                                                Text(
-                                                  item.nombreCompleto,
-                                                  style: TextStyle(
-                                                      fontSize: 13,
-                                                      fontWeight:
-                                                          FontWeight.bold,
-                                                      color: Colors
-                                                          .blueGrey.shade800),
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                ),
-                                                const SizedBox(height: 2),
-                                                Text(
-                                                  'DNI: ${item.dni} - ${item.areaNombre}',
-                                                  style: TextStyle(
-                                                      fontSize: 10,
-                                                      color: Colors
-                                                          .grey.shade500),
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    );
-                                  },
-                                ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              '${index + 1}',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                                color: isTop1 ? Colors.white : Colors.blueGrey.shade700,
                               ),
-                              rightTitles: AxisTitles(
-                                sideTitles: SideTitles(
-                                  showTitles: true,
-                                  reservedSize: 110,
-                                  getTitlesWidget: (value, meta) {
-                                    final idx = value.toInt();
-                                    if (idx < 0 || idx >= ranking.length) {
-                                      return const SizedBox.shrink();
-                                    }
-                                    final item = ranking[idx];
-                                    return SideTitleWidget(
-                                      meta: meta,
-                                      space: 8,
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.end,
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: [
-                                          Text(
-                                            'S/. ${item.valorAcumulado.toStringAsFixed(2)}',
-                                            style: TextStyle(
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.bold,
-                                                color: Colors
-                                                    .blueGrey.shade800),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            '${item.totalEntregas} entregas',
-                                            style: TextStyle(
-                                                fontSize: 10,
-                                                color: Colors.grey.shade500),
-                                          ),
-                                          if (item.porcentaje != null) ...[
-                                            const SizedBox(height: 2),
-                                            Text(
-                                              '${item.porcentaje!.toStringAsFixed(1)}% del total',
-                                              style: TextStyle(
-                                                  fontSize: 10,
-                                                  color:
-                                                      Colors.grey.shade400),
-                                            ),
-                                          ],
-                                        ],
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ),
-                              bottomTitles: const AxisTitles(
-                                  sideTitles: SideTitles(showTitles: false)),
-                              topTitles: const AxisTitles(
-                                  sideTitles: SideTitles(showTitles: false)),
                             ),
-                            gridData: const FlGridData(show: false),
-                            borderData: FlBorderData(show: false),
-                            barGroups: ranking.asMap().entries.map((e) {
-                              final isTouched = e.key == touchedIndex;
-                              final barColor = e.key < 3
-                                  ? _rankColors[e.key]
-                                  : (isTouched
-                                      ? Colors.amber
-                                      : AppColors.primary.withOpacity(0.85));
-                              return BarChartGroupData(
-                                x: e.key,
-                                barRods: [
-                                  BarChartRodData(
-                                    toY: e.value.valorAcumulado,
-                                    color: barColor,
-                                    width: 6,
-                                    borderRadius: const BorderRadius.horizontal(
-                                        right: Radius.circular(3)),
-                                    backDrawRodData:
-                                        BackgroundBarChartRodData(
-                                      show: true,
-                                      toY: maxX,
-                                      color: Colors.grey.shade100,
-                                    ),
-                                  ),
-                                ],
-                                showingTooltipIndicators:
-                                    isTouched ? [0] : [],
-                              );
-                            }).toList(),
                           ),
-                          swapAnimationDuration:
-                              const Duration(milliseconds: 400),
-                          swapAnimationCurve: Curves.easeInOut,
-                        ),
+                          const SizedBox(width: 16),
+
+                          // 2. Información Central (Nombre, DNI y Barra)
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  item.nombreCompleto,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.blueGrey.shade900,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'DNI: ${item.dni}  -  ${item.areaNombre}',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: Colors.grey.shade500,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                // Barra visual
+                                LayoutBuilder(
+                                  builder: (context, constraints) {
+                                    return Container(
+                                      height: 4,
+                                      width: constraints.maxWidth * fraction, // Ancho dinámico
+                                      decoration: BoxDecoration(
+                                        color: isTop1 ? _top1Color : _barColor,
+                                        borderRadius: BorderRadius.circular(2),
+                                      ),
+                                    );
+                                  }
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 16),
+
+                          // 3. Valores a la derecha
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(
+                                'S/. ${item.valorAcumulado.toStringAsFixed(2)}',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.blueGrey.shade900,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '${item.totalEntregas} entregas',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: Colors.grey.shade400,
+                                ),
+                              ),
+                              if (item.porcentaje != null) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  '${item.porcentaje!.toStringAsFixed(1)}% del total',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: Colors.grey.shade400,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
               ),
             ],
