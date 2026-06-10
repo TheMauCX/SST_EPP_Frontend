@@ -195,16 +195,14 @@ class _CatalogoScreenState extends State<CatalogoScreen> {
       children: [
         UserAccountsDrawerHeader(
           decoration: BoxDecoration(color: Colors.blueGrey[900]),
-          accountName: Text(user?.nombreUsuario ?? 'Usuario',
+          accountName: Text(user?.displayName ?? 'Usuario',
               style: const TextStyle(fontWeight: FontWeight.bold)),
           accountEmail: Text(user?.displayRole ?? '',
               style: const TextStyle(color: Colors.amber)),
           currentAccountPicture: CircleAvatar(
             backgroundColor: Colors.white,
             child: Text(
-              user?.nombreUsuario.isNotEmpty == true
-                  ? user!.nombreUsuario[0].toUpperCase()
-                  : 'U',
+              user?.initials ?? 'U',
               style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.bold,

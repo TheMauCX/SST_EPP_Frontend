@@ -1,6 +1,9 @@
 // ============================================================
-// catalogo_repository.dart  —  Sprint 4d
-// NUEVO: getCatalogoPaginado → PaginaResultado<CatalogoEpp>
+// catalogo_repository.dart  —  Sprint 6
+// FIX: crearEpp devuelve CatalogoEpp (no void), para que el
+//   provider pueda capturar el eppId del backend.
+//   Se añade obtenerPorId para refrescar un EPP después de
+//   subir la ficha técnica PDF.
 // ============================================================
 
 import 'dart:convert';
@@ -8,7 +11,9 @@ import 'package:dio/dio.dart';
 import '../models/catalogo_epp_model.dart';
 import '../services/api_service.dart';
 
-/// Wrapper genérico para respuestas paginadas de Spring Boot
+
+// ── Modelo genérico de paginación (Spring Boot Page<T>) ──────
+
 class PaginaResultado<T> {
   final List<T> contenido;
   final int paginaActual;
@@ -16,7 +21,7 @@ class PaginaResultado<T> {
   final int totalElementos;
   final int tamanioPagina;
 
-  const PaginaResultado({
+  PaginaResultado({
     required this.contenido,
     required this.paginaActual,
     required this.totalPaginas,
@@ -25,16 +30,15 @@ class PaginaResultado<T> {
   });
 }
 
+// ── Repository ────────────────────────────────────────────────
+
 class CatalogoRepository {
   final ApiService _api;
 
   CatalogoRepository(this._api);
 
-  // ── Paginado (principal) ──────────────────────────────────
+  // ── Listar (paginado) ─────────────────────────────────────
 
-  /// Llama GET /api/v1/catalogo-epp?page=N&size=M&sort=nombreEpp,asc
-  /// Spring devuelve Page<CatalogoEppResponseDTO> con campos:
-  ///   content, number, totalPages, totalElements, size
   Future<PaginaResultado<CatalogoEpp>> getCatalogoPaginado({
     int pagina = 0,
     int tamanio = 20,
@@ -43,7 +47,6 @@ class CatalogoRepository {
     final params = <String, dynamic>{
       'page': pagina,
       'size': tamanio,
-      'sort': 'nombreEpp,asc',
       if (rotacion != null) 'rotacion': rotacion,
     };
 
@@ -52,99 +55,102 @@ class CatalogoRepository {
         ? jsonDecode(response.data)
         : response.data;
 
-    // El backend de Spring siempre devuelve un Page JSON con 'content'
     final List<dynamic> content = data['content'] as List? ?? [];
-    final int totalPaginas = (data['totalPages'] as num?)?.toInt() ?? 1;
-    final int totalElementos = (data['totalElements'] as num?)?.toInt() ?? 0;
-    final int paginaActual = (data['number'] as num?)?.toInt() ?? pagina;
-    final int tamanioPagina = (data['size'] as num?)?.toInt() ?? tamanio;
-
     return PaginaResultado(
       contenido: content
           .map((j) => CatalogoEpp.fromJson(j as Map<String, dynamic>))
           .toList(),
-      paginaActual: paginaActual,
-      totalPaginas: totalPaginas,
-      totalElementos: totalElementos,
-      tamanioPagina: tamanioPagina,
+      paginaActual: (data['number'] as num?)?.toInt() ?? pagina,
+      totalPaginas: (data['totalPages'] as num?)?.toInt() ?? 1,
+      totalElementos: (data['totalElements'] as num?)?.toInt() ?? 0,
+      tamanioPagina: (data['size'] as num?)?.toInt() ?? tamanio,
     );
   }
 
-  /// Lista completa sin paginar (para Autocomplete de compras/entregas)
-  Future<List<CatalogoEpp>> getCatalogoActivos() async {
-    final response = await _api.get('/catalogo-epp/activos');
-    final List<dynamic> data = response.data is List
-        ? response.data
-        : (response.data['content'] as List? ?? []);
-    return data
-        .map((j) => CatalogoEpp.fromJson(j as Map<String, dynamic>))
-        .toList();
-  }
+  // ── Obtener uno ───────────────────────────────────────────
 
-  /// Compatibilidad con código anterior (carga todo en una página grande)
-  Future<List<CatalogoEpp>> getCatalogo({String? rotacion}) async {
-    final r = await getCatalogoPaginado(tamanio: 100, rotacion: rotacion);
-    return r.contenido;
-  }
-
-  // ── CRUD ──────────────────────────────────────────────────
-
-  Future<CatalogoEpp> getCatalogoById(int id) async {
+  Future<CatalogoEpp> obtenerPorId(int id) async {
     final response = await _api.get('/catalogo-epp/$id');
     return CatalogoEpp.fromJson(response.data as Map<String, dynamic>);
   }
 
-  Future<CatalogoEpp> createEpp(
+  // ── Crear EPP ─────────────────────────────────────────────
+
+  /// POST /catalogo-epp (multipart: eppData JSON + fotoArchivo opcional)
+  /// Devuelve el CatalogoEpp creado con su eppId asignado por el backend.
+  Future<CatalogoEpp> crearEpp(
     CatalogoEpp epp, {
     List<int>? imageBytes,
     String? imageName,
   }) async {
-    final jsonStr = jsonEncode(epp.toJsonRequest());
-    final map = <String, dynamic>{'eppData': jsonStr};
-    if (imageBytes != null && imageName != null) {
-      map['fotoArchivo'] =
-          MultipartFile.fromBytes(imageBytes, filename: imageName);
-    }
+    // eppData debe enviarse como text/plain con el JSON serializado como string,
+    // igual que en Postman (type=text). Dio necesita jsonEncode explícito.
+    final formData = FormData.fromMap({
+      'eppData': MultipartFile.fromString(
+        jsonEncode(epp.toJsonRequest()),
+        contentType: DioMediaType('application', 'json'),
+      ),
+      if (imageBytes != null && imageName != null)
+        'fotoArchivo': MultipartFile.fromBytes(imageBytes, filename: imageName),
+    });
+
     final response = await _api.post(
       '/catalogo-epp',
-      data: FormData.fromMap(map),
+      data: formData,
     );
-    return CatalogoEpp.fromJson(response.data as Map<String, dynamic>);
+
+    // El backend devuelve el EPP creado con su ID
+    final respData = response.data is String
+        ? jsonDecode(response.data)
+        : response.data;
+    return CatalogoEpp.fromJson(respData as Map<String, dynamic>);
   }
 
-  Future<CatalogoEpp> updateEpp(
+  // ── Actualizar EPP ────────────────────────────────────────
+
+  /// PUT /catalogo-epp/{id} (multipart: eppData JSON + fotoArchivo opcional)
+  Future<CatalogoEpp> actualizarEpp(
     int id,
     CatalogoEpp epp, {
     List<int>? imageBytes,
     String? imageName,
   }) async {
-    final jsonStr = jsonEncode(epp.toJsonUpdate());
-    final map = <String, dynamic>{'eppData': jsonStr};
-    if (imageBytes != null && imageName != null) {
-      map['fotoArchivo'] =
-          MultipartFile.fromBytes(imageBytes, filename: imageName);
-    }
-    final response = await _api.put(
-      '/catalogo-epp/$id',
-      data: FormData.fromMap(map),
-    );
-    return CatalogoEpp.fromJson(response.data as Map<String, dynamic>);
+    // Mismo patrón: eppData como JSON string serializado
+    final formData = FormData.fromMap({
+      'eppData': MultipartFile.fromString(
+        jsonEncode(epp.toJsonRequest()),
+        contentType: DioMediaType('application', 'json'),
+      ),
+      if (imageBytes != null && imageName != null)
+        'fotoArchivo': MultipartFile.fromBytes(imageBytes, filename: imageName),
+    });
+
+    final response = await _api.put('/catalogo-epp/$id', data: formData);
+
+    final respData = response.data is String
+        ? jsonDecode(response.data)
+        : response.data;
+    return CatalogoEpp.fromJson(respData as Map<String, dynamic>);
   }
 
-  Future<CatalogoEpp> subirFichaTecnica(
-    int id,
+  // ── Eliminar EPP ──────────────────────────────────────────
+
+  Future<void> eliminarEpp(int id) async {
+    await _api.delete('/catalogo-epp/$id');
+  }
+
+  // ── Subir ficha técnica PDF ───────────────────────────────
+
+  /// POST /catalogo-epp/{id}/ficha-tecnica
+  /// Endpoint separado que sube el PDF y guarda la URL en la BD.
+  Future<void> subirFichaTecnica(
+    int eppId,
     List<int> pdfBytes,
     String pdfName,
   ) async {
     final formData = FormData.fromMap({
       'fichaTecnica': MultipartFile.fromBytes(pdfBytes, filename: pdfName),
     });
-    final response = await _api.post(
-      '/catalogo-epp/$id/ficha-tecnica',
-      data: formData,
-    );
-    return CatalogoEpp.fromJson(response.data as Map<String, dynamic>);
+    await _api.post('/catalogo-epp/$eppId/ficha-tecnica', data: formData);
   }
-
-  Future<void> deleteEpp(int id) => _api.delete('/catalogo-epp/$id');
 }

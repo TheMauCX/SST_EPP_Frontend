@@ -199,8 +199,9 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
       ok = await provider.crearEpp(eppData,
           imageBytes: _imagenSeleccionada?.bytes,
           imageName: _imagenSeleccionada?.name);
-      if (ok && provider.catalogoEpps.isNotEmpty) {
-        eppIdResultante = provider.catalogoEpps.last.eppId;
+      // Usar el ID del EPP recién creado devuelto por el provider
+      if (ok) {
+        eppIdResultante = provider.ultimoEppCreadoId;
       }
     } else {
       ok = await provider.actualizarEpp(eppData.eppId!, eppData,

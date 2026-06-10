@@ -1,8 +1,9 @@
 // ============================================================
-// catalogo_provider.dart  —  Sprint 4d
-// NUEVO: paginación real usando el endpoint Spring paginado.
-//   • paginaActual, totalPaginas, totalElementos, tamanioPagina
-//   • irAPagina(), cambiarTamanio()
+// catalogo_provider.dart  —  Sprint 6
+// FIX: crearEpp ahora guarda el ID del EPP recién creado en
+//   _ultimoEppCreadoId (extraído del JSON de respuesta del backend).
+//   El form dialog lo usa para llamar al endpoint /ficha-tecnica
+//   de forma fiable, sin depender de la posición en la lista paginada.
 // ============================================================
 
 import 'package:flutter/material.dart';
@@ -16,67 +17,69 @@ class CatalogoProvider extends ChangeNotifier {
 
   List<CatalogoEpp> _catalogoEpps = [];
   bool _isLoading = false;
-  bool _isUploading = false;
   String? _errorMessage;
   String? _successMessage;
-  FiltroRotacion _filtroRotacion = FiltroRotacion.todos;
 
-  // ── Paginación ───────────────────────────────────────────
+  // Paginación
   int _paginaActual = 0;
-  int _totalPaginas = 0;
+  int _totalPaginas = 1;
   int _totalElementos = 0;
   int _tamanioPagina = 20;
+  FiltroRotacion _filtroRotacion = FiltroRotacion.todos;
 
-  CatalogoProvider(this._repository) {
-    cargarCatalogo();
-  }
+  // ── ID del último EPP creado (usado para subir el PDF inmediatamente) ──
+  int? _ultimoEppCreadoId;
 
-  // ── Getters ───────────────────────────────────────────────
+  CatalogoProvider(this._repository);
+
+  // ── Getters ──────────────────────────────────────────────────
+
   List<CatalogoEpp> get catalogoEpps => _catalogoEpps;
   bool get isLoading => _isLoading;
-  bool get isUploading => _isUploading;
   String? get errorMessage => _errorMessage;
   String? get successMessage => _successMessage;
-  FiltroRotacion get filtroRotacion => _filtroRotacion;
+
   int get paginaActual => _paginaActual;
   int get totalPaginas => _totalPaginas;
   int get totalElementos => _totalElementos;
   int get tamanioPagina => _tamanioPagina;
+  FiltroRotacion get filtroRotacion => _filtroRotacion;
 
-  // ── Carga ─────────────────────────────────────────────────
+  /// ID del EPP recién creado — válido justo después de llamar crearEpp().
+  int? get ultimoEppCreadoId => _ultimoEppCreadoId;
+
+  // ── Cargar catálogo ───────────────────────────────────────────
 
   Future<void> cargarCatalogo({
     FiltroRotacion? filtro,
     int? pagina,
     int? tamanio,
   }) async {
-    final f = filtro ?? _filtroRotacion;
-    final p = pagina ?? _paginaActual;
-    final t = tamanio ?? _tamanioPagina;
-
     _isLoading = true;
     _errorMessage = null;
-    _filtroRotacion = f;
-    _paginaActual = p;
-    _tamanioPagina = t;
     notifyListeners();
 
     try {
-      final rotacionParam = switch (f) {
-        FiltroRotacion.alta => 'alta',
-        FiltroRotacion.nula => 'nula',
-        FiltroRotacion.todos => null,
-      };
+      final f = filtro ?? _filtroRotacion;
+      final p = pagina ?? _paginaActual;
+      final s = tamanio ?? _tamanioPagina;
 
       final resultado = await _repository.getCatalogoPaginado(
         pagina: p,
-        tamanio: t,
-        rotacion: rotacionParam,
+        tamanio: s,
+        rotacion: f == FiltroRotacion.todos
+            ? null
+            : f == FiltroRotacion.alta
+                ? 'alta'
+                : 'nula',
       );
 
       _catalogoEpps = resultado.contenido;
+      _paginaActual = resultado.paginaActual;
       _totalPaginas = resultado.totalPaginas;
       _totalElementos = resultado.totalElementos;
+      _tamanioPagina = resultado.tamanioPagina;
+      if (filtro != null) _filtroRotacion = filtro;
     } catch (e) {
       _errorMessage = _clean(e.toString());
     } finally {
@@ -85,23 +88,21 @@ class CatalogoProvider extends ChangeNotifier {
     }
   }
 
-  void cambiarFiltroRotacion(FiltroRotacion filtro) {
-    if (_filtroRotacion == filtro) return;
-    cargarCatalogo(filtro: filtro, pagina: 0);
-  }
+  Future<void> irAPagina(int pagina) =>
+      cargarCatalogo(pagina: pagina);
 
-  void irAPagina(int pagina) {
-    if (pagina == _paginaActual) return;
-    cargarCatalogo(pagina: pagina);
-  }
+  Future<void> cambiarTamanio(int tamanio) =>
+      cargarCatalogo(tamanio: tamanio, pagina: 0);
 
-  void cambiarTamanio(int tamanio) {
-    if (tamanio == _tamanioPagina) return;
-    cargarCatalogo(tamanio: tamanio, pagina: 0);
-  }
+  void cambiarFiltroRotacion(FiltroRotacion filtro) =>
+      cargarCatalogo(filtro: filtro, pagina: 0);
 
-  // ── CRUD ──────────────────────────────────────────────────
+  // ── Crear EPP ─────────────────────────────────────────────────
 
+  /// Crea el EPP (POST multipart con eppData + fotoArchivo opcional).
+  /// Tras el éxito, guarda el [eppId] retornado por el backend en
+  /// [ultimoEppCreadoId] para que el form dialog pueda llamar al
+  /// endpoint de ficha técnica sin adivinar el ID.
   Future<bool> crearEpp(
     CatalogoEpp epp, {
     List<int>? imageBytes,
@@ -109,12 +110,22 @@ class CatalogoProvider extends ChangeNotifier {
   }) async {
     _isLoading = true;
     _errorMessage = null;
+    _successMessage = null;
+    _ultimoEppCreadoId = null;
     notifyListeners();
+
     try {
-      await _repository.createEpp(epp,
-          imageBytes: imageBytes, imageName: imageName);
-      _successMessage = 'EPP "${epp.nombreEpp}" creado correctamente';
-      await cargarCatalogo(pagina: 0); // refrescar desde página 1
+      final creado = await _repository.crearEpp(
+        epp,
+        imageBytes: imageBytes,
+        imageName: imageName,
+      );
+
+      // ← CORRECCIÓN CLAVE: guardamos el ID del EPP devuelto por el backend
+      _ultimoEppCreadoId = creado.eppId;
+
+      _successMessage = 'EPP "${creado.nombreEpp}" creado correctamente';
+      await cargarCatalogo(pagina: 0);
       return true;
     } catch (e) {
       _errorMessage = _clean(e.toString());
@@ -124,6 +135,8 @@ class CatalogoProvider extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  // ── Actualizar EPP ────────────────────────────────────────────
 
   Future<bool> actualizarEpp(
     int id,
@@ -133,13 +146,22 @@ class CatalogoProvider extends ChangeNotifier {
   }) async {
     _isLoading = true;
     _errorMessage = null;
+    _successMessage = null;
     notifyListeners();
+
     try {
-      final actualizado = await _repository.updateEpp(id, epp,
-          imageBytes: imageBytes, imageName: imageName);
+      final actualizado = await _repository.actualizarEpp(
+        id,
+        epp,
+        imageBytes: imageBytes,
+        imageName: imageName,
+      );
+
       final idx = _catalogoEpps.indexWhere((e) => e.eppId == id);
-      if (idx != -1) _catalogoEpps[idx] = actualizado;
-      _successMessage = 'EPP actualizado correctamente';
+      if (idx != -1) {
+        _catalogoEpps[idx] = actualizado;
+      }
+      _successMessage = 'EPP "${actualizado.nombreEpp}" actualizado';
       return true;
     } catch (e) {
       _errorMessage = _clean(e.toString());
@@ -150,48 +172,56 @@ class CatalogoProvider extends ChangeNotifier {
     }
   }
 
+  // ── Eliminar EPP ──────────────────────────────────────────────
+
+  Future<bool> eliminarEpp(int id) async {
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      await _repository.eliminarEpp(id);
+      _catalogoEpps.removeWhere((e) => e.eppId == id);
+      _totalElementos = (_totalElementos - 1).clamp(0, double.maxFinite.toInt());
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _errorMessage = _clean(e.toString());
+      notifyListeners();
+      return false;
+    }
+  }
+
+  // ── Subir ficha técnica PDF ───────────────────────────────────
+
+  /// POST /catalogo-epp/{id}/ficha-tecnica
+  /// Llama al endpoint separado para subir el PDF y guardar el link en BD.
   Future<bool> subirFichaTecnica(
-    int id,
+    int eppId,
     List<int> pdfBytes,
     String pdfName,
   ) async {
-    _isUploading = true;
     _errorMessage = null;
     notifyListeners();
+
     try {
-      final actualizado =
-          await _repository.subirFichaTecnica(id, pdfBytes, pdfName);
-      final idx = _catalogoEpps.indexWhere((e) => e.eppId == id);
-      if (idx != -1) _catalogoEpps[idx] = actualizado;
-      _successMessage = 'Ficha técnica subida correctamente';
+      await _repository.subirFichaTecnica(eppId, pdfBytes, pdfName);
+
+      // Refrescar el EPP en la lista para actualizar fichaTecnicaPath
+      final idx = _catalogoEpps.indexWhere((e) => e.eppId == eppId);
+      if (idx != -1) {
+        final actualizado = await _repository.obtenerPorId(eppId);
+        _catalogoEpps[idx] = actualizado;
+        notifyListeners();
+      }
       return true;
     } catch (e) {
       _errorMessage = _clean(e.toString());
-      return false;
-    } finally {
-      _isUploading = false;
       notifyListeners();
+      return false;
     }
   }
 
-  Future<bool> eliminarEpp(int id) async {
-    _isLoading = true;
-    _errorMessage = null;
-    notifyListeners();
-    try {
-      await _repository.deleteEpp(id);
-      _catalogoEpps.removeWhere((e) => e.eppId == id);
-      _totalElementos = (_totalElementos - 1).clamp(0, 999999);
-      _successMessage = 'EPP eliminado del catálogo';
-      return true;
-    } catch (e) {
-      _errorMessage = _clean(e.toString());
-      return false;
-    } finally {
-      _isLoading = false;
-      notifyListeners();
-    }
-  }
+  // ── Helper ────────────────────────────────────────────────────
 
   void clearMessages() {
     _errorMessage = null;
