@@ -1,23 +1,18 @@
 // ============================================================
 // pdf_viewer_dialog.dart
-// Widget reutilizable para visualizar PDFs en Flutter Web.
+// Widget reutilizable para visualizar PDFs en Flutter usando Syncfusion.
 //
-// ESTRATEGIA: usa un <iframe> nativo del navegador (Chrome/Edge
-// tienen visor de PDF integrado). Cero dependencias externas.
-//
-// Dos modos:
-//   • PdfViewerDialog.fromUrl(url)   → abre URL de Azure
-//   • PdfViewerDialog.fromBytes(bytes) → crea un Blob URL temporal
-//
-// Uso:
-//   PdfViewerDialog.show(context, url: fichaTecnicaPath, title: 'Ficha técnica');
-//   PdfViewerDialog.show(context, bytes: pdfBytes, title: 'Ficha trabajador');
+// ESTRATEGIA ACTUALIZADA: Descarga el PDF manualmente en bytes 
+// usando el paquete 'http' para evadir bloqueos de "Content-Disposition" 
+// de Azure y renderiza el documento desde la memoria.
 // ============================================================
 
 // ignore: avoid_web_libraries_in_flutter
 import 'dart:html' as html;
-import 'dart:ui_web' as ui;
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
+import 'package:http/http.dart' as http;
 import '../../../core/constants/app_colors.dart';
 
 class PdfViewerDialog extends StatefulWidget {
@@ -56,51 +51,46 @@ class PdfViewerDialog extends StatefulWidget {
 }
 
 class _PdfViewerDialogState extends State<PdfViewerDialog> {
-  late final String _viewId;
-  String? _blobUrl; // solo si usamos bytes
+  String? _blobUrl;
+  late Future<Uint8List> _pdfFuture;
 
   @override
   void initState() {
     super.initState();
-    // ID único para el HtmlElementView
-    _viewId = 'pdf-viewer-${DateTime.now().millisecondsSinceEpoch}';
-    _registerView();
+    if (widget.bytes != null) {
+      _pdfFuture = Future.value(Uint8List.fromList(widget.bytes!));
+      _generarBlobParaDescarga(widget.bytes!);
+    } else {
+      _pdfFuture = _fetchPdfFromAzure(widget.url!);
+    }
   }
 
-  void _registerView() {
-    final String src;
-
-    if (widget.bytes != null) {
-      // Crear un Blob URL temporal a partir de los bytes
-      final blob = html.Blob(
-        [widget.bytes!],
-        'application/pdf',
-      );
-      _blobUrl = html.Url.createObjectUrl(blob);
-      src = _blobUrl!;
-    } else {
-      src = widget.url!;
+  /// Descarga el archivo manualmente para forzar su lectura en memoria
+  /// y evitar que el navegador inicie una descarga forzada automática.
+  Future<Uint8List> _fetchPdfFromAzure(String url) async {
+    try {
+      final response = await http.get(Uri.parse(url));
+      
+      if (response.statusCode == 200) {
+        // Generamos un blob temporal por si el usuario decide "Abrir en nueva pestaña"
+        _generarBlobParaDescarga(response.bodyBytes);
+        return response.bodyBytes;
+      } else {
+        throw Exception('El servidor respondió con código: ${response.statusCode}');
+      }
+    } catch (e) {
+      throw Exception(
+          'Bloqueo de CORS detectado o error de red. \nAsegúrate de que tu Azure Storage tenga habilitado CORS para peticiones GET desde este dominio.\n\nDetalles técnicos: $e');
     }
+  }
 
-    // Registrar el iframe como view nativa de Flutter Web
-    ui.platformViewRegistry.registerViewFactory(
-      _viewId,
-      (int viewId) {
-        final iframe = html.IFrameElement()
-          ..src = src
-          ..style.border = 'none'
-          ..style.width = '100%'
-          ..style.height = '100%'
-          ..setAttribute('frameborder', '0')
-          ..setAttribute('allowfullscreen', 'true');
-        return iframe;
-      },
-    );
+  void _generarBlobParaDescarga(List<int> bytes) {
+    final blob = html.Blob([bytes], 'application/pdf');
+    _blobUrl = html.Url.createObjectUrl(blob);
   }
 
   @override
   void dispose() {
-    // Liberar el Blob URL para no acumular memoria
     if (_blobUrl != null) {
       html.Url.revokeObjectUrl(_blobUrl!);
     }
@@ -151,7 +141,6 @@ class _PdfViewerDialogState extends State<PdfViewerDialog> {
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                // Botón abrir en nueva pestaña
                 Tooltip(
                   message: 'Abrir en nueva pestaña',
                   child: IconButton(
@@ -160,7 +149,6 @@ class _PdfViewerDialogState extends State<PdfViewerDialog> {
                     onPressed: _abrirEnNuevaPestana,
                   ),
                 ),
-                // Cerrar
                 IconButton(
                   icon: const Icon(Icons.close, size: 20),
                   color: Colors.grey[600],
@@ -169,12 +157,41 @@ class _PdfViewerDialogState extends State<PdfViewerDialog> {
               ]),
             ),
 
-            // ── Visor PDF ────────────────────────────────────
+            // ── FutureBuilder: Descarga y Visor PDF ─────────────────
             Expanded(
               child: ClipRRect(
                 borderRadius:
                     const BorderRadius.vertical(bottom: Radius.circular(12)),
-                child: HtmlElementView(viewType: _viewId),
+                child: FutureBuilder<Uint8List>(
+                  future: _pdfFuture,
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState == ConnectionState.waiting) {
+                      return const Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            CircularProgressIndicator(),
+                            SizedBox(height: 16),
+                            Text('Obteniendo documento de Azure...'),
+                          ],
+                        ),
+                      );
+                    } else if (snapshot.hasError) {
+                      return _buildErrorView(snapshot.error.toString());
+                    } else if (snapshot.hasData) {
+                      return SfPdfViewer.memory(
+                        snapshot.data!,
+                        canShowScrollHead: false,
+                        canShowScrollStatus: false,
+                        onDocumentLoadFailed: (details) {
+                          // Error de lectura interno (ej. PDF corrupto)
+                          setState(() {});
+                        },
+                      );
+                    }
+                    return const SizedBox.shrink();
+                  },
+                ),
               ),
             ),
           ],
@@ -182,10 +199,44 @@ class _PdfViewerDialogState extends State<PdfViewerDialog> {
       ),
     );
   }
+
+  Widget _buildErrorView(String errorText) {
+    return Container(
+      color: Colors.grey.shade50,
+      width: double.infinity,
+      padding: const EdgeInsets.all(32),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.warning_amber_rounded, size: 48, color: Colors.red.shade300),
+          const SizedBox(height: 16),
+          const Text(
+            'No se pudo cargar el documento',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            errorText.replaceAll('Exception: ', ''),
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Colors.grey.shade700, fontSize: 13, height: 1.5),
+          ),
+          const SizedBox(height: 24),
+          ElevatedButton.icon(
+            onPressed: _abrirEnNuevaPestana,
+            icon: const Icon(Icons.open_in_new),
+            label: const Text('Intentar abrir en el navegador'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+            ),
+          )
+        ],
+      ),
+    );
+  }
 }
 
 /// Botón estandarizado para abrir el visor de PDF.
-/// Usado en cualquier lugar que tenga una URL de PDF.
 class PdfViewerButton extends StatelessWidget {
   final String? url;
   final List<int>? bytes;
