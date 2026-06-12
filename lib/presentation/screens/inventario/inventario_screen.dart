@@ -1,16 +1,15 @@
 // ============================================================
 // inventario_screen.dart  —  Sprint 6
 // CAMBIOS:
-//   • Alertas de stock por talla individual (naranja = parcial,
-//     rojo = total). El chip de talla en stock bajo se colorea.
-//   • FAB eliminado del Scaffold. El botón "Comprar" vive dentro
-//     de la barra de filtros (igual que en catálogo), así el
-//     PaginationBar siempre es visible en móvil.
-//   • Sidebar con navegación completa (igual a catálogo).
+//   • Corrección de bug de paginado al retornar de Detalle.
+//   • Implementación de modal de Filtros Avanzados (Proveedor, Fecha, Costos).
+//   • UI moderna con Material 3 para los filtros activos.
+//   • Adaptado al API real del provider/PaginationBar/AppColors.
 // ============================================================
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:intl/intl.dart';
 import '../../../data/models/inventario_agrupado_model.dart';
 import '../../providers/inventario_provider.dart';
 import '../../providers/auth_provider.dart';
@@ -30,15 +29,26 @@ class _InventarioScreenState extends State<InventarioScreen> {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   bool _isSidebarOpen = true;
 
+  // Estados de Búsqueda y Filtros
   final _searchCtrl = TextEditingController();
   String _searchQuery = '';
-  bool _soloStockBajo = false;
+
+  String? _filtroProveedor;
+  DateTimeRange? _filtroFecha;
+  RangeValues _filtroCostos = const RangeValues(0, 5000);
+  bool _isFiltroCostosActivo = false;
+
+  // Paginación (0-based para PaginationBar, 1-based para el provider)
+  int _paginaActual0 = 0; // 0-based, usado por PaginationBar
+  int _totalPaginas = 1;
+  int _totalElementos = 0;
+  final int _tamanioPagina = 10;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<InventarioProvider>().cargarAgrupado();
+      _loadData(page: 1);
     });
   }
 
@@ -48,36 +58,96 @@ class _InventarioScreenState extends State<InventarioScreen> {
     super.dispose();
   }
 
-  List<InventarioAgrupadoModel> _filtrar(
-      List<InventarioAgrupadoModel> lista) {
-    return lista.where((item) {
-      final q = _searchQuery.toLowerCase();
-      final matchQ = q.isEmpty ||
-          item.eppNombre.toLowerCase().contains(q) ||
-          (item.proveedor?.toLowerCase().contains(q) ?? false) ||
-          (item.lote?.toLowerCase().contains(q) ?? false) ||
-          item.detallesPorTalla
-              .any((d) => d.tallaDisplay.toLowerCase().contains(q));
-      final matchStock = !_soloStockBajo || item.hayAlgunStockBajo;
-      return matchQ && matchStock;
-    }).toList();
+  // Carga de datos unificada enviando los filtros al Provider
+  Future<void> _loadData({int page = 1}) async {
+    final provider = context.read<InventarioProvider>();
+
+    await provider.fetchInventarioCentral(
+      page: page,
+      search: _searchQuery,
+      proveedor: _filtroProveedor,
+      fechaInicio: _filtroFecha?.start,
+      fechaFin: _filtroFecha?.end,
+      costoMin: _isFiltroCostosActivo ? _filtroCostos.start : null,
+      costoMax: _isFiltroCostosActivo ? _filtroCostos.end : null,
+    );
+
+    if (mounted) {
+      setState(() {
+        _paginaActual0 = provider.currentPage - 1; // convertir a 0-based
+        _totalPaginas = provider.totalPages;
+        _totalElementos = provider.inventarioAgrupado.length;
+      });
+    }
+  }
+
+  void _abrirFiltros() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (context) => _FilterSheet(
+        proveedorInicial: _filtroProveedor,
+        fechaInicial: _filtroFecha,
+        costosInicial: _filtroCostos,
+        isCostosActivoInicial: _isFiltroCostosActivo,
+        onAplicar: (proveedor, fechas, costos, isCostosActivo) {
+          setState(() {
+            _filtroProveedor =
+                proveedor?.trim().isEmpty == true ? null : proveedor;
+            _filtroFecha = fechas;
+            _filtroCostos = costos;
+            _isFiltroCostosActivo = isCostosActivo;
+          });
+          _loadData(page: 1);
+        },
+      ),
+    );
+  }
+
+  void _removerFiltro(String tipo) {
+    setState(() {
+      if (tipo == 'proveedor') _filtroProveedor = null;
+      if (tipo == 'fecha') _filtroFecha = null;
+      if (tipo == 'costo') _isFiltroCostosActivo = false;
+    });
+    _loadData(page: 1);
+  }
+
+  // Navegación con recarga garantizada para evitar el bug de paginación
+  void _navegarADetalle(InventarioAgrupadoModel item) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => InventarioDetalleTallasScreen(item: item),
+      ),
+    ).then((_) {
+      // ¡CRUCIAL! Al volver de detalle, forzamos la recarga del estado central
+      _loadData(page: _paginaActual0 + 1);
+    });
   }
 
   void _irACompras() {
     Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => const RegistrarCompraScreen()),
-    ).then((_) => context.read<InventarioProvider>().cargarAgrupado());
+    ).then((_) => _loadData(page: _paginaActual0 + 1));
   }
 
   @override
   Widget build(BuildContext context) {
     final isDesktop = MediaQuery.of(context).size.width > 900;
     final authProvider = context.watch<AuthProvider>();
+    final invProvider = context.watch<InventarioProvider>();
+    final hayFiltrosActivos =
+        _filtroProveedor != null || _filtroFecha != null || _isFiltroCostosActivo;
 
     return Scaffold(
       key: _scaffoldKey,
-      backgroundColor: Colors.grey[100],
+      backgroundColor: Colors.grey[50],
       appBar: AppBar(
         backgroundColor: Colors.white,
         foregroundColor: Colors.black87,
@@ -98,8 +168,7 @@ class _InventarioScreenState extends State<InventarioScreen> {
           IconButton(
             icon: const Icon(Icons.refresh),
             tooltip: 'Actualizar',
-            onPressed: () =>
-                context.read<InventarioProvider>().cargarAgrupado(),
+            onPressed: () => _loadData(page: _paginaActual0 + 1),
           ),
           const SizedBox(width: 8),
         ],
@@ -107,7 +176,6 @@ class _InventarioScreenState extends State<InventarioScreen> {
       drawer: isDesktop
           ? null
           : Drawer(child: _buildSidebar(context, authProvider)),
-      // ── Sin floatingActionButton — el botón "Comprar" está en la barra ──
       body: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -116,9 +184,7 @@ class _InventarioScreenState extends State<InventarioScreen> {
               duration: const Duration(milliseconds: 280),
               curve: Curves.easeInOut,
               width: _isSidebarOpen ? 260 : 0,
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                physics: const NeverScrollableScrollPhysics(),
+              child: ClipRect(
                 child: SizedBox(
                   width: 260,
                   child: Container(
@@ -128,7 +194,167 @@ class _InventarioScreenState extends State<InventarioScreen> {
                 ),
               ),
             ),
-          Expanded(child: _buildContent(context)),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Barra de Búsqueda y Botones
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _searchCtrl,
+                          decoration: InputDecoration(
+                            hintText: 'Buscar EPP por nombre o código...',
+                            prefixIcon: const Icon(Icons.search),
+                            suffixIcon: _searchCtrl.text.isNotEmpty
+                                ? IconButton(
+                                    icon: const Icon(Icons.clear, size: 18),
+                                    onPressed: () {
+                                      _searchCtrl.clear();
+                                      setState(() => _searchQuery = '');
+                                      _loadData(page: 1);
+                                    },
+                                  )
+                                : null,
+                            filled: true,
+                            fillColor: Colors.white,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide.none,
+                            ),
+                          ),
+                          onChanged: (val) {
+                            setState(() => _searchQuery = val);
+                          },
+                          onSubmitted: (val) {
+                            setState(() => _searchQuery = val);
+                            _loadData(page: 1);
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+
+                      // Botón de Filtros con badge
+                      Badge(
+                        isLabelVisible: hayFiltrosActivos,
+                        child: ElevatedButton.icon(
+                          onPressed: _abrirFiltros,
+                          icon: const Icon(Icons.tune),
+                          label: const Text('Filtros'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.white,
+                            foregroundColor: Colors.black87,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 16, vertical: 18),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              side: BorderSide(color: Colors.grey[300]!),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+
+                      // Botón Comprar
+                      ElevatedButton.icon(
+                        onPressed: _irACompras,
+                        icon: const Icon(Icons.add_shopping_cart),
+                        label: const Text('Comprar'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 20, vertical: 18),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Chips de Filtros Activos
+                if (hayFiltrosActivos)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16)
+                        .copyWith(bottom: 8),
+                    child: Wrap(
+                      spacing: 8,
+                      children: [
+                        if (_filtroProveedor != null)
+                          InputChip(
+                            label: Text('Prov: $_filtroProveedor'),
+                            onDeleted: () => _removerFiltro('proveedor'),
+                            backgroundColor: Colors.blue[50],
+                          ),
+                        if (_filtroFecha != null)
+                          InputChip(
+                            label: Text(
+                              '${DateFormat('dd/MM/yy').format(_filtroFecha!.start)} - ${DateFormat('dd/MM/yy').format(_filtroFecha!.end)}',
+                            ),
+                            onDeleted: () => _removerFiltro('fecha'),
+                            backgroundColor: Colors.blue[50],
+                          ),
+                        if (_isFiltroCostosActivo)
+                          InputChip(
+                            label: Text(
+                              'S/ ${_filtroCostos.start.toInt()} - S/ ${_filtroCostos.end.toInt()}',
+                            ),
+                            onDeleted: () => _removerFiltro('costo'),
+                            backgroundColor: Colors.blue[50],
+                          ),
+                      ],
+                    ),
+                  ),
+
+                // Contenido Principal
+                Expanded(
+                  child: invProvider.isLoading
+                      ? const Center(child: CircularProgressIndicator())
+                      : invProvider.error != null
+                          ? _ErrorState(
+                              message: invProvider.error!,
+                              onRetry: () =>
+                                  _loadData(page: _paginaActual0 + 1),
+                            )
+                          : invProvider.inventarioAgrupado.isEmpty
+                              ? const _EmptyState()
+                              : ListView.builder(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 16),
+                                  itemCount:
+                                      invProvider.inventarioAgrupado.length,
+                                  itemBuilder: (context, index) {
+                                    final item =
+                                        invProvider.inventarioAgrupado[index];
+                                    return _AgrupadoCard(
+                                      item: item,
+                                      onDetalle: () =>
+                                          _navegarADetalle(item),
+                                    );
+                                  },
+                                ),
+                ),
+
+                // Paginación
+                if (!invProvider.isLoading &&
+                    invProvider.inventarioAgrupado.isNotEmpty)
+                  PaginationBar(
+                    paginaActual: _paginaActual0,
+                    totalPaginas: _totalPaginas,
+                    totalElementos: _totalElementos,
+                    tamanioPagina: _tamanioPagina,
+                    isLoading: invProvider.isLoading,
+                    onPaginaCambia: (page0) => _loadData(page: page0 + 1),
+                  ),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -185,7 +411,8 @@ class _InventarioScreenState extends State<InventarioScreen> {
               _navItem(Icons.business_outlined, 'Gestión de Áreas',
                   () => Navigator.pushReplacementNamed(context, '/areas')),
               _navItem(Icons.bar_chart_outlined, 'Reportes',
-                  () => Navigator.pushReplacementNamed(context, '/dashboard')),
+                  () =>
+                      Navigator.pushReplacementNamed(context, '/dashboard')),
             ],
           ),
         ),
@@ -207,8 +434,8 @@ class _InventarioScreenState extends State<InventarioScreen> {
                       child: const Text('Cancelar')),
                   ElevatedButton(
                     onPressed: () => Navigator.pop(ctx, true),
-                    style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.red),
+                    style:
+                        ElevatedButton.styleFrom(backgroundColor: Colors.red),
                     child: const Text('Salir',
                         style: TextStyle(color: Colors.white)),
                   ),
@@ -237,358 +464,15 @@ class _InventarioScreenState extends State<InventarioScreen> {
           style: TextStyle(
               fontWeight: selected ? FontWeight.bold : FontWeight.w500,
               color: selected ? AppColors.primary : null)),
-      tileColor:
-          selected ? AppColors.primary.withOpacity(0.06) : null,
+      tileColor: selected ? AppColors.primary.withOpacity(0.06) : null,
       onTap: onTap,
     );
   }
-
-  // ── Contenido ─────────────────────────────────────────────
-
-  Widget _buildContent(BuildContext context) {
-    return Consumer<InventarioProvider>(
-      builder: (_, provider, __) {
-        if (provider.isLoadingAgrupado && provider.agrupado.isEmpty) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        if (provider.errorAgrupado != null && provider.agrupado.isEmpty) {
-          return _ErrorState(
-            message: provider.errorAgrupado!,
-            onRetry: provider.cargarAgrupado,
-          );
-        }
-
-        final filtrado = _filtrar(provider.agrupado);
-
-        return Column(
-          children: [
-            // Stats con contador de alertas
-            _StatsBar(
-              provider: provider,
-              itemsFiltrados: filtrado,
-            ),
-
-            // Filtros + botón Comprar (siempre visible)
-            _FiltrosBar(
-              searchCtrl: _searchCtrl,
-              soloStockBajo: _soloStockBajo,
-              onSearch: (v) => setState(() => _searchQuery = v),
-              onToggleStockBajo: (v) =>
-                  setState(() => _soloStockBajo = v),
-              onComprar: _irACompras,
-              total: filtrado.length,
-              totalGeneral: provider.totalElementosAgrupado,
-            ),
-
-            // Lista
-            Expanded(
-              child: filtrado.isEmpty
-                  ? const _EmptyState()
-                  : ListView.builder(
-                      padding:
-                          const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                      itemCount: filtrado.length,
-                      itemBuilder: (_, i) => _AgrupadoCard(
-                        item: filtrado[i],
-                        onDetalle: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) =>
-                                InventarioDetalleTallasScreen(
-                                    item: filtrado[i]),
-                          ),
-                        ),
-                      ),
-                    ),
-            ),
-
-            // ── Paginación — siempre visible ─────────────────
-            PaginationBar(
-              paginaActual: provider.paginaAgrupado,
-              totalPaginas: provider.totalPaginasAgrupado,
-              totalElementos: provider.totalElementosAgrupado,
-              tamanioPagina: provider.tamanioAgrupado,
-              isLoading: provider.isLoadingAgrupado,
-              onPaginaCambia: provider.irAPaginaAgrupado,
-              onTamanioCambia: provider.cambiarTamanioAgrupado,
-              tamanosDisponibles: const [5, 10, 20, 50],
-            ),
-          ],
-        );
-      },
-    );
-  }
 }
 
-// ── Stats ─────────────────────────────────────────────────────
-
-class _StatsBar extends StatelessWidget {
-  final InventarioProvider provider;
-  final List<InventarioAgrupadoModel> itemsFiltrados;
-
-  const _StatsBar(
-      {required this.provider, required this.itemsFiltrados});
-
-  @override
-  Widget build(BuildContext context) {
-    final parciales = itemsFiltrados
-        .where((m) => m.tipoAlerta == TipoAlertaStock.tallaParcial)
-        .length;
-    final totales = itemsFiltrados
-        .where((m) => m.tipoAlerta == TipoAlertaStock.total)
-        .length;
-
-    return Container(
-      color: Colors.white,
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(children: [
-          _Stat(
-            icon: Icons.category_outlined,
-            label: 'Tipos de EPPs',
-            value: '${provider.totalTipos}',
-            color: AppColors.info,
-          ),
-          const SizedBox(width: 20),
-          _Stat(
-            icon: Icons.layers_outlined,
-            label: 'En página',
-            value: '${provider.totalUnidades}',
-            color: AppColors.success,
-          ),
-          if (parciales > 0) ...[
-            const SizedBox(width: 20),
-            _Stat(
-              icon: Icons.warning_amber_outlined,
-              label: 'Talla baja',
-              value: '$parciales',
-              color: Colors.orange,
-              tooltip: 'Lotes con al menos una talla en stock bajo',
-            ),
-          ],
-          if (totales > 0) ...[
-            const SizedBox(width: 20),
-            _Stat(
-              icon: Icons.error_outline,
-              label: 'Stock crítico',
-              value: '$totales',
-              color: AppColors.error,
-              tooltip: 'Lotes con todas las tallas en stock bajo',
-            ),
-          ],
-        ]),
-      ),
-    );
-  }
-}
-
-class _Stat extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String value;
-  final Color color;
-  final String? tooltip;
-
-  const _Stat({
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.color,
-    this.tooltip,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final child = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, color: color, size: 18),
-        const SizedBox(width: 6),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(value,
-                style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: color)),
-            Text(label,
-                style: TextStyle(fontSize: 10, color: Colors.grey[600])),
-          ],
-        ),
-      ],
-    );
-    if (tooltip != null) {
-      return Tooltip(message: tooltip!, child: child);
-    }
-    return child;
-  }
-}
-
-// ── Barra de filtros ──────────────────────────────────────────
-
-class _FiltrosBar extends StatelessWidget {
-  final TextEditingController searchCtrl;
-  final bool soloStockBajo;
-  final ValueChanged<String> onSearch;
-  final ValueChanged<bool> onToggleStockBajo;
-  final VoidCallback onComprar;
-  final int total;
-  final int totalGeneral;
-
-  const _FiltrosBar({
-    required this.searchCtrl,
-    required this.soloStockBajo,
-    required this.onSearch,
-    required this.onToggleStockBajo,
-    required this.onComprar,
-    required this.total,
-    required this.totalGeneral,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-      color: Colors.grey[50],
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Búsqueda + botón Comprar siempre visible
-          Row(children: [
-            Expanded(
-              child: TextField(
-                controller: searchCtrl,
-                decoration: InputDecoration(
-                  hintText: 'Buscar por EPP, proveedor, lote o talla…',
-                  prefixIcon: const Icon(Icons.search, size: 20),
-                  suffixIcon: searchCtrl.text.isNotEmpty
-                      ? IconButton(
-                          icon: const Icon(Icons.clear, size: 18),
-                          onPressed: () {
-                            searchCtrl.clear();
-                            onSearch('');
-                          })
-                      : null,
-                  border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8)),
-                  contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 16, vertical: 10),
-                  filled: true,
-                  fillColor: Colors.white,
-                ),
-                onChanged: onSearch,
-              ),
-            ),
-            const SizedBox(width: 12),
-            ElevatedButton.icon(
-              onPressed: onComprar,
-              icon: const Icon(Icons.add_shopping_cart, size: 18),
-              label: const Text('Comprar'),
-              style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 16, vertical: 14),
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white),
-            ),
-          ]),
-          const SizedBox(height: 8),
-          Row(children: [
-            _ToggleChip(
-              icon: Icons.warning_amber_rounded,
-              label: 'Solo con alertas',
-              active: soloStockBajo,
-              activeColor: Colors.orange,
-              onTap: () => onToggleStockBajo(!soloStockBajo),
-            ),
-            const SizedBox(width: 12),
-            // Leyenda de colores
-            _LeyendaChip(color: Colors.orange, label: 'Talla baja'),
-            const SizedBox(width: 6),
-            _LeyendaChip(color: AppColors.error, label: 'Crítico'),
-            const SizedBox(width: 12),
-            Text(
-              '$total / $totalGeneral EPPs',
-              style: TextStyle(fontSize: 12, color: Colors.grey[500]),
-            ),
-          ]),
-        ],
-      ),
-    );
-  }
-}
-
-class _LeyendaChip extends StatelessWidget {
-  final Color color;
-  final String label;
-
-  const _LeyendaChip({required this.color, required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      Container(
-          width: 10, height: 10,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
-      const SizedBox(width: 4),
-      Text(label,
-          style: TextStyle(fontSize: 11, color: Colors.grey[600])),
-    ]);
-  }
-}
-
-class _ToggleChip extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final bool active;
-  final Color activeColor;
-  final VoidCallback onTap;
-
-  const _ToggleChip({
-    required this.icon,
-    required this.label,
-    required this.active,
-    required this.activeColor,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        height: 32,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(
-          color: active
-              ? activeColor.withOpacity(0.12)
-              : Colors.grey[100],
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-              color: active
-                  ? activeColor.withOpacity(0.5)
-                  : Colors.grey.shade300),
-        ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon,
-              size: 14,
-              color: active ? activeColor : Colors.grey[600]),
-          const SizedBox(width: 5),
-          Text(label,
-              style: TextStyle(
-                  fontSize: 12,
-                  color: active ? activeColor : Colors.black87,
-                  fontWeight:
-                      active ? FontWeight.w600 : FontWeight.normal)),
-        ]),
-      ),
-    );
-  }
-}
-
-// ── Tarjeta agrupada con alertas de color ─────────────────────
-
+// ============================================================================
+// TARJETA AGRUPADA CON ALERTAS DE STOCK
+// ============================================================================
 class _AgrupadoCard extends StatelessWidget {
   final InventarioAgrupadoModel item;
   final VoidCallback onDetalle;
@@ -600,7 +484,6 @@ class _AgrupadoCard extends StatelessWidget {
     final alerta = item.tipoAlerta;
     final esConsumible = item.tipoUso == 'CONSUMIBLE';
 
-    // Color del borde y del contador según el tipo de alerta
     final Color bordColor;
     final Color stockColor;
     switch (alerta) {
@@ -631,7 +514,6 @@ class _AgrupadoCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Nombre + cantidad
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -641,15 +523,12 @@ class _AgrupadoCard extends StatelessWidget {
                     children: [
                       Text(item.eppNombre,
                           style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 15)),
+                              fontWeight: FontWeight.bold, fontSize: 15)),
                       const SizedBox(height: 4),
                       Wrap(spacing: 6, runSpacing: 4, children: [
                         _Tag(
                           esConsumible ? 'CONSUMIBLE' : 'DURADERO',
-                          esConsumible
-                              ? AppColors.secondary
-                              : AppColors.info,
+                          esConsumible ? AppColors.secondary : AppColors.info,
                         ),
                         if (alerta == TipoAlertaStock.total)
                           _Tag('STOCK CRÍTICO', AppColors.error),
@@ -670,15 +549,13 @@ class _AgrupadoCard extends StatelessWidget {
                             fontWeight: FontWeight.bold,
                             color: stockColor)),
                     Text('unidades',
-                        style: TextStyle(
-                            fontSize: 10, color: Colors.grey[500])),
+                        style:
+                            TextStyle(fontSize: 10, color: Colors.grey[500])),
                   ],
                 ),
               ],
             ),
             const SizedBox(height: 10),
-
-            // Info lote/proveedor
             Wrap(spacing: 16, runSpacing: 4, children: [
               if (item.proveedor != null)
                 _InfoItem(Icons.local_shipping_outlined, item.proveedor!),
@@ -692,20 +569,18 @@ class _AgrupadoCard extends StatelessWidget {
                     'Mín catálogo: ${item.cantidadMinima}'),
             ]),
             const Divider(height: 18),
-
-            // Chips de tallas con color según alerta individual
             Row(children: [
               Expanded(
                 child: Wrap(
-                  spacing: 6, runSpacing: 6,
+                  spacing: 6,
+                  runSpacing: 6,
                   children: item.detallesPorTalla.map((d) {
-                    final tallaBaja =
-                        d.stockBajoPara(item.cantidadMinima);
+                    final tallaBaja = d.stockBajoPara(item.cantidadMinima);
                     final chipColor =
                         tallaBaja ? Colors.orange : AppColors.info;
                     return Tooltip(
                       message: tallaBaja
-                          ? 'Stock bajo en esta talla (mín: ${item.cantidadMinima})'
+                          ? 'Stock bajo (mín: ${item.cantidadMinima})'
                           : '',
                       child: Container(
                         padding: const EdgeInsets.symmetric(
@@ -717,20 +592,22 @@ class _AgrupadoCard extends StatelessWidget {
                               color: chipColor.withOpacity(0.4),
                               width: tallaBaja ? 1.5 : 1),
                         ),
-                        child: Row(mainAxisSize: MainAxisSize.min, children: [
-                          if (tallaBaja) ...[
-                            Icon(Icons.warning_amber,
-                                size: 11, color: chipColor),
-                            const SizedBox(width: 3),
-                          ],
-                          Text(
-                            '${d.tallaDisplay}: ${d.cantidadActual}',
-                            style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                color: chipColor),
-                          ),
-                        ]),
+                        child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (tallaBaja) ...[
+                                Icon(Icons.warning_amber,
+                                    size: 11, color: chipColor),
+                                const SizedBox(width: 3),
+                              ],
+                              Text(
+                                '${d.tallaDisplay}: ${d.cantidadActual}',
+                                style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: chipColor),
+                              ),
+                            ]),
                       ),
                     );
                   }).toList(),
@@ -740,11 +617,11 @@ class _AgrupadoCard extends StatelessWidget {
               TextButton.icon(
                 onPressed: onDetalle,
                 icon: const Icon(Icons.open_in_new, size: 15),
-                label: const Text('Ver detalle',
-                    style: TextStyle(fontSize: 12)),
+                label:
+                    const Text('Ver detalle', style: TextStyle(fontSize: 12)),
                 style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 10, vertical: 6),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   foregroundColor: AppColors.primary,
                 ),
               ),
@@ -755,6 +632,240 @@ class _AgrupadoCard extends StatelessWidget {
     );
   }
 }
+
+// ============================================================================
+// WIDGET DEL MODAL DE FILTROS AVANZADOS
+// ============================================================================
+class _FilterSheet extends StatefulWidget {
+  final String? proveedorInicial;
+  final DateTimeRange? fechaInicial;
+  final RangeValues costosInicial;
+  final bool isCostosActivoInicial;
+  final Function(String?, DateTimeRange?, RangeValues, bool) onAplicar;
+
+  const _FilterSheet({
+    this.proveedorInicial,
+    this.fechaInicial,
+    required this.costosInicial,
+    required this.isCostosActivoInicial,
+    required this.onAplicar,
+  });
+
+  @override
+  State<_FilterSheet> createState() => _FilterSheetState();
+}
+
+class _FilterSheetState extends State<_FilterSheet> {
+  late TextEditingController _provCtrl;
+  DateTimeRange? _rangoFechas;
+  late RangeValues _rangoCostos;
+  late bool _activarCostos;
+
+  @override
+  void initState() {
+    super.initState();
+    _provCtrl = TextEditingController(text: widget.proveedorInicial);
+    _rangoFechas = widget.fechaInicial;
+    _rangoCostos = widget.costosInicial;
+    _activarCostos = widget.isCostosActivoInicial;
+  }
+
+  @override
+  void dispose() {
+    _provCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _seleccionarFechas() async {
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now(),
+      initialDateRange: _rangoFechas,
+      builder: (context, child) {
+        return Theme(
+          data: Theme.of(context).copyWith(
+            colorScheme: ColorScheme.light(
+              primary: AppColors.primary,
+              onPrimary: Colors.white,
+              onSurface: Colors.black87,
+            ),
+          ),
+          child: child!,
+        );
+      },
+    );
+    if (picked != null) {
+      setState(() => _rangoFechas = picked);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final viewInsets =
+        EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom);
+
+    return Container(
+      padding: const EdgeInsets.all(24).add(viewInsets),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text('Filtros Avanzados',
+                  style:
+                      TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+              IconButton(
+                  icon: const Icon(Icons.close),
+                  onPressed: () => Navigator.pop(context)),
+            ],
+          ),
+          const Divider(),
+          const SizedBox(height: 16),
+
+          // 1. Filtro por Proveedor
+          const Text('Proveedor',
+              style: TextStyle(fontWeight: FontWeight.w600)),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _provCtrl,
+            decoration: InputDecoration(
+              hintText: 'Ej. 3M, MSA...',
+              prefixIcon: const Icon(Icons.business),
+              border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12)),
+              contentPadding: const EdgeInsets.symmetric(vertical: 12),
+            ),
+          ),
+          const SizedBox(height: 24),
+
+          // 2. Filtro por Fecha
+          const Text('Fecha de Adquisición',
+              style: TextStyle(fontWeight: FontWeight.w600)),
+          const SizedBox(height: 8),
+          InkWell(
+            onTap: _seleccionarFechas,
+            borderRadius: BorderRadius.circular(12),
+            child: Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                border: Border.all(color: Colors.grey[400]!),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.calendar_today, color: Colors.grey),
+                  const SizedBox(width: 12),
+                  Text(
+                    _rangoFechas == null
+                        ? 'Seleccionar rango de fechas'
+                        : '${DateFormat('dd/MM/yyyy').format(_rangoFechas!.start)} - ${DateFormat('dd/MM/yyyy').format(_rangoFechas!.end)}',
+                    style: TextStyle(
+                      color: _rangoFechas == null
+                          ? Colors.grey[600]
+                          : Colors.black87,
+                      fontWeight: _rangoFechas == null
+                          ? FontWeight.normal
+                          : FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 24),
+
+          // 3. Filtro por Rango de Costos
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text('Rango de Costos (S/)',
+                  style: TextStyle(fontWeight: FontWeight.w600)),
+              Switch(
+                value: _activarCostos,
+                activeColor: AppColors.primary,
+                onChanged: (val) => setState(() => _activarCostos = val),
+              ),
+            ],
+          ),
+          if (_activarCostos) ...[
+            RangeSlider(
+              values: _rangoCostos,
+              min: 0,
+              max: 10000,
+              divisions: 100,
+              activeColor: AppColors.primary,
+              inactiveColor: Colors.grey[300],
+              labels: RangeLabels(
+                'S/ ${_rangoCostos.start.toInt()}',
+                'S/ ${_rangoCostos.end.toInt()}',
+              ),
+              onChanged: (values) => setState(() => _rangoCostos = values),
+            ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text('S/ ${_rangoCostos.start.toInt()}',
+                    style: const TextStyle(color: Colors.grey)),
+                Text('S/ ${_rangoCostos.end.toInt()}',
+                    style: const TextStyle(color: Colors.grey)),
+              ],
+            ),
+          ],
+
+          const SizedBox(height: 32),
+
+          // Botones de Acción
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () {
+                    setState(() {
+                      _provCtrl.clear();
+                      _rangoFechas = null;
+                      _rangoCostos = const RangeValues(0, 5000);
+                      _activarCostos = false;
+                    });
+                  },
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                  ),
+                  child: const Text('Limpiar'),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: ElevatedButton(
+                  onPressed: () {
+                    widget.onAplicar(
+                        _provCtrl.text, _rangoFechas, _rangoCostos, _activarCostos);
+                    Navigator.pop(context);
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                  ),
+                  child: const Text('Aplicar Filtros'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+        ],
+      ),
+    );
+  }
+}
+
+// ── Helpers ────────────────────────────────────────────────────
 
 class _Tag extends StatelessWidget {
   final String label;
@@ -784,7 +895,8 @@ class _InfoItem extends StatelessWidget {
         children: [
           Icon(icon, size: 12, color: Colors.grey[500]),
           const SizedBox(width: 4),
-          Text(text, style: TextStyle(fontSize: 12, color: Colors.grey[700])),
+          Text(text,
+              style: TextStyle(fontSize: 12, color: Colors.grey[700])),
         ],
       );
 }
