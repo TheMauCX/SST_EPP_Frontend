@@ -18,15 +18,28 @@ class InventarioRepository {
 
   // ── Vista agrupada paginada (principal en Sprint 5) ──────────
 
-  /// GET /api/v1/inventario-central/agrupado?page=N&size=M
+  /// GET /api/v1/inventario-central/agrupado?page=N&size=M&proveedor=...&fechaInicio=...
   /// El backend devuelve Page<InventarioAgrupadoResponseDTO>.
   Future<PaginaResultado<InventarioAgrupadoModel>> getInventarioAgrupadoPaginado({
     int pagina = 0,
     int tamanio = 10,
+    String? proveedor,
+    DateTime? fechaInicio,
+    DateTime? fechaFin,
+    double? costoMin,
+    double? costoMax,
   }) async {
     final params = <String, dynamic>{
       'page': pagina,
       'size': tamanio,
+      if (proveedor != null && proveedor.trim().isNotEmpty)
+        'proveedor': proveedor.trim(),
+      if (fechaInicio != null)
+        'fechaInicio': '${fechaInicio.year}-${fechaInicio.month.toString().padLeft(2, '0')}-${fechaInicio.day.toString().padLeft(2, '0')}',
+      if (fechaFin != null)
+        'fechaFin': '${fechaFin.year}-${fechaFin.month.toString().padLeft(2, '0')}-${fechaFin.day.toString().padLeft(2, '0')}',
+      if (costoMin != null) 'costoMin': costoMin,
+      if (costoMax != null) 'costoMax': costoMax,
     };
     final response = await _api.get(
       '/inventario-central/agrupado',
@@ -52,6 +65,7 @@ class InventarioRepository {
       tamanioPagina: tamanioPagina,
     );
   }
+
 
   /// Compatibilidad: carga todo (lista completa, no paginada).
   /// Solo usar cuando se necesita la lista completa para filtros locales.
