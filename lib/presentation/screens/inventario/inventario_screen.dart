@@ -4,6 +4,9 @@
 //   • Corrección de bug de paginado al retornar de Detalle.
 //   • Implementación de modal de Filtros Avanzados (Proveedor, Fecha, Costos).
 //   • UI moderna con Material 3 para los filtros activos.
+//   • NUEVO: Indicadores de stock (Tipos de EPPs, En página, Stock crítico)
+//           consumiendo /inventario-central/alertas/stock-bajo.
+//   • NUEVO: Filtro rápido "Solo con alertas" en barra de chips.
 //   • Adaptado al API real del provider/PaginationBar/AppColors.
 // ============================================================
 
@@ -37,6 +40,7 @@ class _InventarioScreenState extends State<InventarioScreen> {
   DateTimeRange? _filtroFecha;
   RangeValues _filtroCostos = const RangeValues(0, 5000);
   bool _isFiltroCostosActivo = false;
+  bool _soloConAlertas = false;
 
   // Paginación (0-based para PaginationBar, 1-based para el provider)
   int _paginaActual0 = 0; // 0-based, usado por PaginationBar
@@ -48,6 +52,8 @@ class _InventarioScreenState extends State<InventarioScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      // Cargamos los indicadores de stock-bajo y el listado en paralelo
+      context.read<InventarioProvider>().fetchAlertasStockBajo();
       _loadData(page: 1);
     });
   }
@@ -70,6 +76,7 @@ class _InventarioScreenState extends State<InventarioScreen> {
       fechaFin: _filtroFecha?.end,
       costoMin: _isFiltroCostosActivo ? _filtroCostos.start : null,
       costoMax: _isFiltroCostosActivo ? _filtroCostos.end : null,
+      soloConAlertas: _soloConAlertas,
     );
 
     if (mounted) {
@@ -94,14 +101,20 @@ class _InventarioScreenState extends State<InventarioScreen> {
         fechaInicial: _filtroFecha,
         costosInicial: _filtroCostos,
         isCostosActivoInicial: _isFiltroCostosActivo,
-        onAplicar: (proveedor, fechas, costos, isCostosActivo) {
+        soloConAlertasInicial: _soloConAlertas,
+        onAplicar: (proveedor, fechas, costos, isCostosActivo, soloAlertas) {
           setState(() {
             _filtroProveedor =
                 proveedor?.trim().isEmpty == true ? null : proveedor;
             _filtroFecha = fechas;
             _filtroCostos = costos;
             _isFiltroCostosActivo = isCostosActivo;
+            _soloConAlertas = soloAlertas;
           });
+          // Si activamos solo alertas, refrescamos los datos del endpoint
+          if (soloAlertas) {
+            context.read<InventarioProvider>().fetchAlertasStockBajo();
+          }
           _loadData(page: 1);
         },
       ),
@@ -113,6 +126,11 @@ class _InventarioScreenState extends State<InventarioScreen> {
       if (tipo == 'proveedor') _filtroProveedor = null;
       if (tipo == 'fecha') _filtroFecha = null;
       if (tipo == 'costo') _isFiltroCostosActivo = false;
+      if (tipo == 'alertas') {
+        _soloConAlertas = false;
+        // Refrescamos los contadores si ya no filtramos por alertas
+        context.read<InventarioProvider>().fetchAlertasStockBajo();
+      }
     });
     _loadData(page: 1);
   }
@@ -142,8 +160,10 @@ class _InventarioScreenState extends State<InventarioScreen> {
     final isDesktop = MediaQuery.of(context).size.width > 900;
     final authProvider = context.watch<AuthProvider>();
     final invProvider = context.watch<InventarioProvider>();
-    final hayFiltrosActivos =
-        _filtroProveedor != null || _filtroFecha != null || _isFiltroCostosActivo;
+    final hayFiltrosActivos = _filtroProveedor != null ||
+        _filtroFecha != null ||
+        _isFiltroCostosActivo ||
+        _soloConAlertas;
 
     return Scaffold(
       key: _scaffoldKey,
@@ -198,6 +218,9 @@ class _InventarioScreenState extends State<InventarioScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // ── Indicadores de stock ─────────────────────────────────
+                _StatsBar(provider: invProvider),
+
                 // Barra de Búsqueda y Botones
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
@@ -207,7 +230,7 @@ class _InventarioScreenState extends State<InventarioScreen> {
                         child: TextField(
                           controller: _searchCtrl,
                           decoration: InputDecoration(
-                            hintText: 'Buscar EPP por nombre o código...',
+                            hintText: 'Buscar EPP por nombre',
                             prefixIcon: const Icon(Icons.search),
                             suffixIcon: _searchCtrl.text.isNotEmpty
                                 ? IconButton(
@@ -286,6 +309,19 @@ class _InventarioScreenState extends State<InventarioScreen> {
                     child: Wrap(
                       spacing: 8,
                       children: [
+                        if (_soloConAlertas)
+                          InputChip(
+                            avatar: const Icon(Icons.warning_amber,
+                                size: 16, color: Colors.orange),
+                            label: Text(
+                              'Solo con alertas  •  ● Talla baja  ● Crítico',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            onDeleted: () => _removerFiltro('alertas'),
+                            backgroundColor: Colors.orange[50],
+                            deleteIconColor: Colors.orange[700],
+                            side: BorderSide(color: Colors.orange[200]!),
+                          ),
                         if (_filtroProveedor != null)
                           InputChip(
                             label: Text('Prov: $_filtroProveedor'),
@@ -471,6 +507,122 @@ class _InventarioScreenState extends State<InventarioScreen> {
 }
 
 // ============================================================================
+// BARRA DE INDICADORES DE STOCK
+// ============================================================================
+class _StatsBar extends StatelessWidget {
+  final InventarioProvider provider;
+
+  const _StatsBar({required this.provider});
+
+  @override
+  Widget build(BuildContext context) {
+    final totalEpps = provider.totalElementos;
+    final enPagina = provider.inventarioAgrupado.length;
+    final critico = provider.totalCritico;
+    final tallaBaja = provider.totalTallaBaja;
+    final cargando = provider.isLoadingAlertas;
+
+    return Container(
+      width: double.infinity,
+      color: Colors.white,
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          _StatChip(
+            icon: Icons.inventory_2_outlined,
+            iconColor: AppColors.primary,
+            value: '$totalEpps',
+            label: 'Tipos de EPPs',
+            loading: provider.isLoading,
+          ),
+          const SizedBox(width: 20),
+          _StatChip(
+            icon: Icons.format_list_bulleted,
+            iconColor: AppColors.info,
+            value: '$enPagina',
+            label: 'En página',
+            loading: provider.isLoading,
+          ),
+          const SizedBox(width: 20),
+          if (tallaBaja > 0) ...[
+            _StatChip(
+              icon: Icons.warning_amber_rounded,
+              iconColor: Colors.orange,
+              value: '$tallaBaja',
+              label: 'Talla baja',
+              loading: cargando,
+            ),
+            const SizedBox(width: 20),
+          ],
+          _StatChip(
+            icon: Icons.error_outline,
+            iconColor: AppColors.error,
+            value: '$critico',
+            label: 'Stock crítico',
+            loading: cargando,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatChip extends StatelessWidget {
+  final IconData icon;
+  final Color iconColor;
+  final String value;
+  final String label;
+  final bool loading;
+
+  const _StatChip({
+    required this.icon,
+    required this.iconColor,
+    required this.value,
+    required this.label,
+    this.loading = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 18, color: iconColor),
+        const SizedBox(width: 6),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            loading
+                ? SizedBox(
+                    width: 28,
+                    height: 14,
+                    child: LinearProgressIndicator(
+                      color: iconColor,
+                      backgroundColor: iconColor.withOpacity(0.15),
+                    ),
+                  )
+                : Text(
+                    value,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: iconColor,
+                    ),
+                  ),
+            Text(
+              label,
+              style: TextStyle(fontSize: 10, color: Colors.grey[600]),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+// ============================================================================
 // TARJETA AGRUPADA CON ALERTAS DE STOCK
 // ============================================================================
 class _AgrupadoCard extends StatelessWidget {
@@ -641,13 +793,15 @@ class _FilterSheet extends StatefulWidget {
   final DateTimeRange? fechaInicial;
   final RangeValues costosInicial;
   final bool isCostosActivoInicial;
-  final Function(String?, DateTimeRange?, RangeValues, bool) onAplicar;
+  final bool soloConAlertasInicial;
+  final Function(String?, DateTimeRange?, RangeValues, bool, bool) onAplicar;
 
   const _FilterSheet({
     this.proveedorInicial,
     this.fechaInicial,
     required this.costosInicial,
     required this.isCostosActivoInicial,
+    required this.soloConAlertasInicial,
     required this.onAplicar,
   });
 
@@ -660,6 +814,7 @@ class _FilterSheetState extends State<_FilterSheet> {
   DateTimeRange? _rangoFechas;
   late RangeValues _rangoCostos;
   late bool _activarCostos;
+  late bool _soloAlertas;
 
   @override
   void initState() {
@@ -668,6 +823,7 @@ class _FilterSheetState extends State<_FilterSheet> {
     _rangoFechas = widget.fechaInicial;
     _rangoCostos = widget.costosInicial;
     _activarCostos = widget.isCostosActivoInicial;
+    _soloAlertas = widget.soloConAlertasInicial;
   }
 
   @override
@@ -724,6 +880,36 @@ class _FilterSheetState extends State<_FilterSheet> {
           ),
           const Divider(),
           const SizedBox(height: 16),
+
+          // 0. Filtro rápido: Solo con alertas
+          Container(
+            decoration: BoxDecoration(
+              color: _soloAlertas ? Colors.orange[50] : Colors.grey[50],
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: _soloAlertas ? Colors.orange[300]! : Colors.grey[300]!,
+              ),
+            ),
+            child: SwitchListTile(
+              title: const Text(
+                'Solo con alertas de stock',
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+              ),
+              subtitle: Text(
+                'Muestra solo EPPs con talla baja o stock crítico',
+                style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+              ),
+              secondary: Icon(
+                Icons.warning_amber_rounded,
+                color: _soloAlertas ? Colors.orange : Colors.grey,
+              ),
+              value: _soloAlertas,
+              activeColor: Colors.orange,
+              onChanged: (val) => setState(() => _soloAlertas = val),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            ),
+          ),
+          const SizedBox(height: 24),
 
           // 1. Filtro por Proveedor
           const Text('Proveedor',
@@ -828,6 +1014,7 @@ class _FilterSheetState extends State<_FilterSheet> {
                       _rangoFechas = null;
                       _rangoCostos = const RangeValues(0, 5000);
                       _activarCostos = false;
+                      _soloAlertas = false;
                     });
                   },
                   style: OutlinedButton.styleFrom(
@@ -843,7 +1030,7 @@ class _FilterSheetState extends State<_FilterSheet> {
                 child: ElevatedButton(
                   onPressed: () {
                     widget.onAplicar(
-                        _provCtrl.text, _rangoFechas, _rangoCostos, _activarCostos);
+                        _provCtrl.text, _rangoFechas, _rangoCostos, _activarCostos, _soloAlertas);
                     Navigator.pop(context);
                   },
                   style: ElevatedButton.styleFrom(

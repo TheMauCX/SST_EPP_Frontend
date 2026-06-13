@@ -1,7 +1,8 @@
 // ============================================================
-// inventario_repository.dart  —  Sprint 5
+// inventario_repository.dart  —  Sprint 6
 // ACTUALIZADO: getInventarioAgrupadoPaginado → paginación real
 //   usando GET /api/v1/inventario-central/agrupado?page=N&size=M
+// NUEVO: getAlertasStockBajo() → GET /inventario-central/alertas/stock-bajo
 // Se mantiene getInventarioAgrupado() para compatibilidad (carga todo).
 // ============================================================
 
@@ -66,6 +67,30 @@ class InventarioRepository {
     );
   }
 
+
+  // ── Alertas de stock bajo (inventario central) ───────────────
+
+  /// GET /api/v1/inventario-central/alertas/stock-bajo
+  /// Devuelve la lista de ítems agrupados que tienen stock bajo o crítico.
+  Future<List<InventarioAgrupadoModel>> getAlertasStockBajo() async {
+    final response = await _api.get('/inventario-central/alertas/stock-bajo');
+    final data = response.data is String
+        ? jsonDecode(response.data)
+        : response.data;
+
+    // El endpoint puede devolver Page<T> o List<T>
+    if (data is Map && data.containsKey('content')) {
+      final List<dynamic> list = data['content'] as List? ?? [];
+      return list
+          .map((j) => InventarioAgrupadoModel.fromJson(j as Map<String, dynamic>))
+          .toList();
+    }
+
+    final List<dynamic> list = data is List ? data : [];
+    return list
+        .map((j) => InventarioAgrupadoModel.fromJson(j as Map<String, dynamic>))
+        .toList();
+  }
 
   /// Compatibilidad: carga todo (lista completa, no paginada).
   /// Solo usar cuando se necesita la lista completa para filtros locales.

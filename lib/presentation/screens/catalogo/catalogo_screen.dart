@@ -480,7 +480,7 @@ class _FiltrosBar extends StatelessWidget {
                   items: FiltroRotacion.values,
                   itemLabel: (v) => switch (v) {
                     FiltroRotacion.todos => 'Todas las rotaciones',
-                    FiltroRotacion.alta => 'Alta rotación',
+                    FiltroRotacion.alta => 'En Rotación',
                     FiltroRotacion.nula => 'Sin movimiento',
                   },
                   onChanged: (v) => v != null ? onRotacion(v) : null,

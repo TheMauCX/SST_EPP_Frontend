@@ -40,7 +40,7 @@ class _FichaTrabajadorScreenState extends State<FichaTrabajadorScreen> {
   }
 
   String get _pdfUrl =>
-      'http://localhost:8081/api/v1/reportes/trabajadores/'
+      'http://localhost:8080/api/v1/reportes/trabajadores/'
       '${widget.trabajador.trabajadorId}/ficha/pdf';
 
   /// Abre el PDF en el visor integrado (iframe del browser).

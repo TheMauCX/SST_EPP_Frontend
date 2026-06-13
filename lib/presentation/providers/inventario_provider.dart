@@ -3,7 +3,10 @@
 // CAMBIOS: 
 //   • Uso del método getInventarioAgrupadoPaginado del repositorio.
 //   • Integración de variables de filtros avanzados.
-//   • Adaptación de los getters para la vista de InventarioScreen.
+//   • NUEVO: fetchAlertasStockBajo() → consume /alertas/stock-bajo.
+//   • NUEVO: soloConAlertas en fetchInventarioCentral para filtrar
+//     solo EPPs con stock bajo o crítico.
+//   • Adaptado al API real del provider/PaginationBar/AppColors.
 // ============================================================
 
 import 'package:flutter/material.dart';
@@ -37,6 +40,7 @@ class InventarioProvider extends ChangeNotifier {
   List<InventarioAgrupadoModel> get inventarioAgrupado => _agrupado;
   int get currentPage => _paginaAgrupado;
   int get totalPages => _totalPaginasAgrupado;
+  int get totalElementos => _totalElementosAgrupado;
 
   // Alias de compatibilidad (usados por area_detalle_screen y otros)
   bool get isLoadingAgrupado => _isLoadingAgrupado;
@@ -45,7 +49,31 @@ class InventarioProvider extends ChangeNotifier {
   List<InventarioAgrupadoModel> get agrupado => _agrupado;
 
   // ==================================================
-  // 2. ESTADOS: VISTA PLANA (Actualizar Inventario Screen)
+  // 2. ESTADOS: ALERTAS DE STOCK BAJO (endpoint dedicado)
+  // ==================================================
+  List<InventarioAgrupadoModel> _alertasStockBajo = [];
+  bool _isLoadingAlertas = false;
+  String? _errorAlertas;
+
+  List<InventarioAgrupadoModel> get alertasStockBajo => _alertasStockBajo;
+  bool get isLoadingAlertas => _isLoadingAlertas;
+  String? get errorAlertas => _errorAlertas;
+
+  /// Total de EPPs (tipos) con algún nivel de alerta
+  int get totalConAlerta => _alertasStockBajo.length;
+
+  /// EPPs con alerta TOTAL (stock crítico en todas sus tallas)
+  int get totalCritico => _alertasStockBajo
+      .where((e) => e.tipoAlerta == TipoAlertaStock.total)
+      .length;
+
+  /// EPPs con alerta parcial (al menos una talla baja)
+  int get totalTallaBaja => _alertasStockBajo
+      .where((e) => e.tipoAlerta == TipoAlertaStock.tallaParcial)
+      .length;
+
+  // ==================================================
+  // 3. ESTADOS: VISTA PLANA (Actualizar Inventario Screen)
   // ==================================================
   List<InventarioCentral> _inventario = [];
   bool _isLoadingPlano = false;
@@ -69,6 +97,28 @@ class InventarioProvider extends ChangeNotifier {
   FilterInventario get filter => _filter;
 
   // ==================================================
+  // MÉTODOS: ALERTAS DE STOCK BAJO
+  // ==================================================
+
+  /// Consume GET /inventario-central/alertas/stock-bajo y actualiza
+  /// los contadores de stock crítico / talla baja.
+  Future<void> fetchAlertasStockBajo() async {
+    _isLoadingAlertas = true;
+    _errorAlertas = null;
+    notifyListeners();
+
+    try {
+      _alertasStockBajo = await _repository.getAlertasStockBajo();
+    } catch (e) {
+      _errorAlertas = e.toString().replaceAll('Exception: ', '');
+      _alertasStockBajo = [];
+    } finally {
+      _isLoadingAlertas = false;
+      notifyListeners();
+    }
+  }
+
+  // ==================================================
   // MÉTODOS: VISTA AGRUPADA (CON FILTROS AVANZADOS)
   // ==================================================
   Future<void> fetchInventarioCentral({
@@ -79,6 +129,7 @@ class InventarioProvider extends ChangeNotifier {
     DateTime? fechaFin,
     double? costoMin,
     double? costoMax,
+    bool soloConAlertas = false,
   }) async {
     _isLoadingAgrupado = true;
     _errorAgrupado = null;
@@ -86,29 +137,53 @@ class InventarioProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      // Todos los filtros se envían directamente al backend.
-      final resultado = await _repository.getInventarioAgrupadoPaginado(
-        pagina: page > 0 ? page - 1 : 0,
-        tamanio: _tamanioAgrupado,
-        proveedor: proveedor,
-        fechaInicio: fechaInicio,
-        fechaFin: fechaFin,
-        costoMin: costoMin,
-        costoMax: costoMax,
-      );
+      // Si el filtro "Solo con alertas" está activo, usamos el endpoint dedicado
+      // y paginamos localmente (ese endpoint devuelve la lista completa).
+      if (soloConAlertas) {
+        // Aseguramos datos frescos de alertas
+        if (_alertasStockBajo.isEmpty && !_isLoadingAlertas) {
+          await fetchAlertasStockBajo();
+        }
 
-      List<InventarioAgrupadoModel> data = resultado.contenido ?? [];
+        var data = List<InventarioAgrupadoModel>.from(_alertasStockBajo);
 
-      // Búsqueda por nombre/código se sigue haciendo local
-      // porque el endpoint agrupado no tiene parámetro de búsqueda de texto libre.
-      if (search != null && search.trim().isNotEmpty) {
-        final query = search.toLowerCase();
-        data = data.where((e) => e.eppNombre.toLowerCase().contains(query)).toList();
+        // Aplicar búsqueda de texto local
+        if (search != null && search.trim().isNotEmpty) {
+          final query = search.toLowerCase();
+          data = data.where((e) => e.eppNombre.toLowerCase().contains(query)).toList();
+        }
+
+        // Paginar localmente
+        final total = data.length;
+        final inicio = (page - 1) * _tamanioAgrupado;
+        final fin = (inicio + _tamanioAgrupado).clamp(0, total);
+        _agrupado = inicio < total ? data.sublist(inicio, fin) : [];
+        _totalPaginasAgrupado = (total / _tamanioAgrupado).ceil().clamp(1, 9999);
+        _totalElementosAgrupado = total;
+      } else {
+        // Flujo normal: paginación en el backend
+        final resultado = await _repository.getInventarioAgrupadoPaginado(
+          pagina: page > 0 ? page - 1 : 0,
+          tamanio: _tamanioAgrupado,
+          proveedor: proveedor,
+          fechaInicio: fechaInicio,
+          fechaFin: fechaFin,
+          costoMin: costoMin,
+          costoMax: costoMax,
+        );
+
+        List<InventarioAgrupadoModel> data = resultado.contenido ?? [];
+
+        // Búsqueda por nombre/código se sigue haciendo local
+        if (search != null && search.trim().isNotEmpty) {
+          final query = search.toLowerCase();
+          data = data.where((e) => e.eppNombre.toLowerCase().contains(query)).toList();
+        }
+
+        _agrupado = data;
+        _totalPaginasAgrupado = resultado.totalPaginas > 0 ? resultado.totalPaginas : 1;
+        _totalElementosAgrupado = resultado.totalElementos;
       }
-
-      _agrupado = data;
-      _totalPaginasAgrupado = resultado.totalPaginas > 0 ? resultado.totalPaginas : 1;
-      _totalElementosAgrupado = resultado.totalElementos;
 
     } catch (e) {
       _errorAgrupado = e.toString().replaceAll('Exception: ', '');
