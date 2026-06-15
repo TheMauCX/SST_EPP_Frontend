@@ -20,6 +20,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../widgets/pagination_bar.dart';
 import 'inventario_detalle_tallas_screen.dart';
 import 'registrar_compra_screen.dart';
+import '../../widgets/app_sidebar.dart';
 
 class InventarioScreen extends StatefulWidget {
   const InventarioScreen({super.key});
@@ -195,7 +196,7 @@ class _InventarioScreenState extends State<InventarioScreen> {
       ),
       drawer: isDesktop
           ? null
-          : Drawer(child: _buildSidebar(context, authProvider)),
+          : Drawer(child: AppSidebar(auth: authProvider, selectedRoute: '/inventario')),
       body: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -209,7 +210,7 @@ class _InventarioScreenState extends State<InventarioScreen> {
                   width: 260,
                   child: Container(
                     color: Colors.white,
-                    child: _buildSidebar(context, authProvider),
+                    child: AppSidebar(auth: authProvider, selectedRoute: '/inventario'),
                   ),
                 ),
               ),
@@ -396,114 +397,7 @@ class _InventarioScreenState extends State<InventarioScreen> {
     );
   }
 
-  // ── Sidebar ────────────────────────────────────────────────
 
-  Widget _buildSidebar(BuildContext context, AuthProvider auth) {
-    final user = auth.user;
-    return Column(
-      children: [
-        UserAccountsDrawerHeader(
-          decoration: BoxDecoration(color: Colors.blueGrey[900]),
-          accountName: Text(
-            user?.displayName ?? 'Usuario',
-            style: const TextStyle(fontWeight: FontWeight.bold),
-          ),
-          accountEmail: Text(
-            user?.displayRole ?? '',
-            style: const TextStyle(color: Colors.amber),
-          ),
-          currentAccountPicture: CircleAvatar(
-            backgroundColor: Colors.white,
-            child: Text(
-              user?.initials ?? 'U',
-              style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.blueGrey[900]),
-            ),
-          ),
-        ),
-        Expanded(
-          child: ListView(
-            padding: EdgeInsets.zero,
-            children: [
-              _navItem(Icons.dashboard_outlined, 'Dashboard',
-                  () => Navigator.pushReplacementNamed(context, '/home')),
-              _navItem(
-                  Icons.book_outlined,
-                  'Catálogo de EPPs',
-                  () =>
-                      Navigator.pushReplacementNamed(context, '/catalogo')),
-              _navItem(
-                Icons.inventory_2_outlined,
-                'Inventario Central',
-                () {
-                  if (MediaQuery.of(context).size.width <= 900) {
-                    Navigator.pop(context);
-                  }
-                },
-                selected: true,
-              ),
-              _navItem(Icons.business_outlined, 'Gestión de Áreas',
-                  () => Navigator.pushReplacementNamed(context, '/areas')),
-              _navItem(Icons.bar_chart_outlined, 'Reportes',
-                  () =>
-                      Navigator.pushReplacementNamed(context, '/dashboard')),
-            ],
-          ),
-        ),
-        const Divider(height: 1),
-        ListTile(
-          leading: const Icon(Icons.logout, color: Colors.red),
-          title: const Text('Cerrar Sesión',
-              style:
-                  TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
-          onTap: () async {
-            final ok = await showDialog<bool>(
-              context: context,
-              builder: (ctx) => AlertDialog(
-                title: const Text('Cerrar Sesión'),
-                content: const Text('¿Deseas salir del sistema?'),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(ctx, false),
-                      child: const Text('Cancelar')),
-                  ElevatedButton(
-                    onPressed: () => Navigator.pop(ctx, true),
-                    style:
-                        ElevatedButton.styleFrom(backgroundColor: Colors.red),
-                    child: const Text('Salir',
-                        style: TextStyle(color: Colors.white)),
-                  ),
-                ],
-              ),
-            );
-            if (ok == true && context.mounted) {
-              await auth.logout();
-              if (context.mounted) {
-                Navigator.pushReplacementNamed(context, '/');
-              }
-            }
-          },
-        ),
-        const SizedBox(height: 12),
-      ],
-    );
-  }
-
-  Widget _navItem(IconData icon, String title, VoidCallback onTap,
-      {bool selected = false}) {
-    return ListTile(
-      leading: Icon(icon,
-          color: selected ? AppColors.primary : Colors.blueGrey[600]),
-      title: Text(title,
-          style: TextStyle(
-              fontWeight: selected ? FontWeight.bold : FontWeight.w500,
-              color: selected ? AppColors.primary : null)),
-      tileColor: selected ? AppColors.primary.withOpacity(0.06) : null,
-      onTap: onTap,
-    );
-  }
 }
 
 // ============================================================================
