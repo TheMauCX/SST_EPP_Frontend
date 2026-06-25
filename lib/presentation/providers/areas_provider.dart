@@ -10,7 +10,7 @@ import '../../data/models/area_model.dart';
 import '../../data/models/trabajador_model.dart';
 import '../../data/repositories/areas_repository.dart';
 import '../../data/services/api_service.dart';
-import '../screens/areas/area_detalle_screen.dart'
+import '../../../data/models/inventario_area_agrupado_model.dart'
     show
         InventarioAreaAgrupadoModel,
         InventarioAreaAgrupadoPaginado;

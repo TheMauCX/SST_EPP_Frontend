@@ -6,7 +6,7 @@
 
 import 'package:flutter/material.dart';
 import '../../../core/constants/app_colors.dart';
-import 'area_detalle_screen.dart' show InventarioAreaAgrupadoModel;
+import '../../../../data/models/inventario_area_agrupado_model.dart';
 
 class InventarioAreaDetalleTallasScreen extends StatelessWidget {
   final InventarioAreaAgrupadoModel item;
