@@ -297,7 +297,11 @@ class _InventarioAgrupadoTabState extends State<_InventarioAgrupadoTab> {
       context: context,
       barrierDismissible: false,
       builder: (_) => _TransferirDialog(areaId: widget.areaId),
-    ).then((_) => _cargar());
+    ).then((_) {
+      _cargar();
+      // Recargar inventario central para actualizar cantidades disponibles
+      context.read<InventarioProvider>().cargarAgrupado(tamanio: 200);
+    });
   }
 
   @override

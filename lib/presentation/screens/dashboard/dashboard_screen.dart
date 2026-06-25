@@ -28,7 +28,7 @@ import 'tabs/top_trabajadores_tab.dart';
 import 'tabs/frecuencia_compras_tab.dart';
 
 // Widgets
-import 'widgets/dashboard_sidebar.dart';
+import '../../widgets/app_sidebar.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -101,7 +101,7 @@ class _DashboardScreenState extends State<DashboardScreen>
       appBar: _buildAppBar(isDesktop),
       drawer: isDesktop
           ? null
-          : Drawer(child: DashboardSidebar(auth: authProvider)),
+          : Drawer(child: AppSidebar(auth: authProvider, selectedRoute: '/dashboard')),
       body: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -117,7 +117,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                   width: 260,
                   child: Container(
                     color: Colors.white,
-                    child: DashboardSidebar(auth: authProvider),
+                    child: AppSidebar(auth: authProvider, selectedRoute: '/dashboard'),
                   ),
                 ),
               ),

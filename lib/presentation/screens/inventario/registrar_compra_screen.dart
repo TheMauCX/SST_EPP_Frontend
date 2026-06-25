@@ -61,7 +61,7 @@ class _RegistrarCompraScreenState extends State<RegistrarCompraScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<CatalogoProvider>().cargarCatalogo();
+      context.read<CatalogoProvider>().cargarCatalogo(filtro: FiltroRotacion.todos);
     });
   }
 

@@ -30,6 +30,7 @@ class AuthRepository {
     final userData = UserModel(
       userId: authResponse.usuarioId,
       nombreUsuario: authResponse.nombreUsuario,
+      nombreCompleto: authResponse.nombreCompleto,
       email: authResponse.email,
       roles: authResponse.roles,
     );
