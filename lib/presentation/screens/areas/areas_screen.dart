@@ -107,16 +107,6 @@ class _AreasScreenState extends State<AreasScreen> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => showDialog(
-          context: context,
-          barrierDismissible: false,
-          builder: (_) => const RegistrarAreaDialog(),
-        ),
-        icon: const Icon(Icons.add_business),
-        label: const Text('Nueva Área'),
-        backgroundColor: AppColors.primary,
-      ),
     );
   }
 

@@ -19,6 +19,8 @@ import 'form_components/image_picker_field.dart';
 import 'form_components/tallas_search_selector.dart';
 import 'form_components/normas_search_selector.dart';
 import 'form_components/ficha_tecnica_section.dart';
+import 'form_components/basic_info_section.dart';
+import 'form_components/uso_section.dart';
 
 import '../../../../data/models/catalogo_epp_model.dart';
 import '../../../../data/models/talla_model.dart';
@@ -283,7 +285,13 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
                                   ),
                                 ),
                                 const SizedBox(height: 16),
-                                _camposBasicos(),
+                                BasicInfoSection(
+                                  nombreCtrl: _nombreCtrl,
+                                  fabricanteCtrl: _fabricanteCtrl,
+                                  colorCtrl: _colorCtrl,
+                                  cantMinCtrl: _cantMinCtrl,
+                                  cantMaxCtrl: _cantMaxCtrl,
+                                ),
                               ],
                             )
                           : Row(
@@ -298,71 +306,28 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
                                   },
                                 ),
                                 const SizedBox(width: 20),
-                                Expanded(child: _camposBasicos()),
+                                Expanded(
+                                  child: BasicInfoSection(
+                                    nombreCtrl: _nombreCtrl,
+                                    fabricanteCtrl: _fabricanteCtrl,
+                                    colorCtrl: _colorCtrl,
+                                    cantMinCtrl: _cantMinCtrl,
+                                    cantMaxCtrl: _cantMaxCtrl,
+                                  ),
+                                ),
                               ],
                             ),
                       const SizedBox(height: 16),
-
-                      // ── Color ────────────────────────────────────
-                      CustomTextField(
-                        controller: _colorCtrl,
-                        label: 'Color (opcional)',
-                        hint: 'Ej: Naranja fluorescente',
-                        prefixIcon: const Icon(Icons.palette_outlined),
-                      ),
-                      const SizedBox(height: 14),
-
-                      // ── Umbrales de stock ────────────────────────
-                      _SeccionLabel(
-                        icon: Icons.inventory_outlined,
-                        label: 'Umbrales de stock',
-                        sublabel: '(alertas de stock bajo)',
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextFormField(
-                              controller: _cantMinCtrl,
-                              decoration: const InputDecoration(
-                                labelText: 'Cantidad mínima',
-                                hintText: 'Ej: 10',
-                                border: OutlineInputBorder(),
-                                prefixIcon: Icon(Icons.remove_circle_outline,
-                                    color: Colors.orange),
-                              ),
-                              keyboardType: TextInputType.number,
-                              validator: (v) {
-                                if (v != null && v.isNotEmpty) {
-                                  if (int.tryParse(v) == null) return 'Número inválido';
-                                  if (int.parse(v) < 0) return 'Debe ser ≥ 0';
-                                }
-                                return null;
-                              },
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: TextFormField(
-                              controller: _cantMaxCtrl,
-                              decoration: const InputDecoration(
-                                labelText: 'Cantidad máxima',
-                                hintText: 'Ej: 100',
-                                border: OutlineInputBorder(),
-                                prefixIcon: Icon(Icons.add_circle_outline,
-                                    color: Colors.green),
-                              ),
-                              keyboardType: TextInputType.number,
-                              validator: (v) {
-                                if (v != null && v.isNotEmpty) {
-                                  if (int.tryParse(v) == null) return 'Número inválido';
-                                  if (int.parse(v) < 0) return 'Debe ser ≥ 0';
-                                }
-                                return null;
-                              },
-                            ),
-                          ),
-                        ],
+                      UsoSection(
+                        tipoUso: _tipoUso,
+                        onTipoUsoChanged: (v) => setState(() => _tipoUso = v),
+                        caracteristicasCtrl: _caracteristicasCtrl,
+                        usoFabCtrl: _usoFabCtrl,
+                        usoOpCtrl: _usoOpCtrl,
+                        mantCtrl: _mantCtrl,
+                        almCtrl: _almCtrl,
+                        cambioCtrl: _cambioCtrl,
+                        isMobile: isMobile,
                       ),
                       const SizedBox(height: 14),
 
@@ -395,7 +360,6 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
                               color: Colors.grey[700]),
                         ),
                       ),
-                      ..._camposTecnicos(isMobile),
                       const SizedBox(height: 12),
                       FichaTecnicaSection(
                         pdfSeleccionado: _pdfSeleccionado,
@@ -435,92 +399,7 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
     );
   }
 
-  // ── Campos básicos (nombre, tipo, fabricante) ─────────────
-
-  Widget _camposBasicos() {
-    return Column(
-      children: [
-        // Solo nombre es OBLIGATORIO
-        CustomTextField(
-          controller: _nombreCtrl,
-          label: 'Nombre del EPP *',
-          validator: (v) =>
-              (v == null || v.trim().isEmpty) ? 'El nombre es obligatorio' : null,
-        ),
-        const SizedBox(height: 10),
-        DropdownButtonFormField<String>(
-          value: _tipoUso,
-          decoration: const InputDecoration(
-            labelText: 'Tipo de Uso',
-            border: OutlineInputBorder(),
-          ),
-          items: const [
-            DropdownMenuItem(value: 'DURADERO', child: Text('DURADERO')),
-            DropdownMenuItem(value: 'CONSUMIBLE', child: Text('CONSUMIBLE')),
-          ],
-          onChanged: (v) => setState(() {
-            _tipoUso = v!;
-          }),
-        ),
-        const SizedBox(height: 10),
-        // Fabricante: opcional
-        CustomTextField(
-          controller: _fabricanteCtrl,
-          label: 'Fabricante (opcional)',
-        ),
-      ],
-    );
-  }
-
-  List<Widget> _camposTecnicos(bool isMobile) {
-    final campos = [
-      (_caracteristicasCtrl, 'Características', false),
-      (_usoFabCtrl, 'Vida útil (fabricante)', false),
-      (_usoOpCtrl, 'Vida útil (operación)', false),
-      (_mantCtrl, 'Condiciones de mantenimiento', false),
-      (_almCtrl, 'Condiciones de almacenamiento', false),
-      (_cambioCtrl, 'Condiciones cambio prematuro', false),
-    ];
-
-    if (isMobile) {
-      return campos
-          .map((c) => Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: CustomTextField(
-                  controller: c.$1,
-                  label: c.$2,
-                ),
-              ))
-          .toList();
-    }
-
-    final widgets = <Widget>[];
-    for (var i = 0; i < campos.length; i += 2) {
-      final right = i + 1 < campos.length ? campos[i + 1] : null;
-      widgets.add(Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: CustomTextField(
-              controller: campos[i].$1,
-              label: campos[i].$2,
-            ),
-          ),
-          if (right != null) ...[
-            const SizedBox(width: 12),
-            Expanded(
-              child: CustomTextField(
-                controller: right.$1,
-                label: right.$2,
-              ),
-            ),
-          ],
-        ],
-      ));
-      widgets.add(const SizedBox(height: 10));
-    }
-    return widgets;
-  }
+  // Métodos básicos y técnicos han sido movidos a sub-componentes.
 }
 
 class _SeccionLabel extends StatelessWidget {

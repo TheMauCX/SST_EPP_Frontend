@@ -69,6 +69,9 @@ class TrabajadorProvider extends ChangeNotifier {
       );
 
       _ultimoCreado = await _repository.crearTrabajador(dto);
+      // Reflejar el alta en la lista en memoria para que la tabla se
+      // actualice en tiempo real sin necesidad de recargar.
+      _trabajadores = [_ultimoCreado!, ..._trabajadores];
       _successMessage =
           'Trabajador ${_ultimoCreado!.nombreCompleto} registrado';
       return true;
@@ -113,7 +116,14 @@ class TrabajadorProvider extends ChangeNotifier {
               '${fechaIngreso.day.toString().padLeft(2, '0')}',
       };
 
-      await _repository.actualizarTrabajador(id, body);
+      final actualizado = await _repository.actualizarTrabajador(id, body);
+      // Reemplazar el trabajador en la lista en memoria para que la tabla
+      // refleje los cambios inmediatamente (real-time), sin recargar.
+      final idx = _trabajadores.indexWhere((t) => t.trabajadorId == id);
+      if (idx != -1) {
+        _trabajadores[idx] = actualizado;
+        _trabajadores = List.of(_trabajadores);
+      }
       _successMessage = 'Trabajador actualizado correctamente';
       return true;
     } catch (e) {

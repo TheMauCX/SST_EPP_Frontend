@@ -75,6 +75,12 @@ class AppSidebar extends StatelessWidget {
               ),
               _navItem(
                 context,
+                icon: Icons.settings_outlined,
+                title: 'Mantenimiento',
+                route: '/mantenimiento',
+              ),
+              _navItem(
+                context,
                 icon: Icons.bar_chart_outlined,
                 title: 'Reportes',
                 route: '/dashboard',
@@ -148,8 +154,8 @@ class AppSidebar extends StatelessWidget {
       ),
       tileColor: isSelected ? AppColors.primary.withOpacity(0.06) : null,
       onTap: () {
-        if (isSelected) {
-          // Ya estamos en esta ruta, solo cerrar drawer si es móvil
+        final currentRoute = ModalRoute.of(context)?.settings.name;
+        if (currentRoute == route) {
           if (MediaQuery.of(context).size.width <= 900) {
             Navigator.pop(context);
           }

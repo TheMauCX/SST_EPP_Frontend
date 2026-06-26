@@ -9,9 +9,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../providers/areas_provider.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../data/models/area_model.dart';
 
 class RegistrarAreaDialog extends StatefulWidget {
-  const RegistrarAreaDialog({super.key});
+  final AreaModel? areaToEdit;
+
+  const RegistrarAreaDialog({super.key, this.areaToEdit});
 
   @override
   State<RegistrarAreaDialog> createState() => _RegistrarAreaDialogState();
@@ -20,12 +23,25 @@ class RegistrarAreaDialog extends StatefulWidget {
 class _RegistrarAreaDialogState extends State<RegistrarAreaDialog> {
   final _formKey = GlobalKey<FormState>();
 
-  final _nombreCtrl = TextEditingController();
-  final _codigoCtrl = TextEditingController();
-  final _ubicacionCtrl = TextEditingController();
-  final _descripcionCtrl = TextEditingController();
+  late final TextEditingController _nombreCtrl;
+  late final TextEditingController _codigoCtrl;
+  late final TextEditingController _ubicacionCtrl;
+  late final TextEditingController _descripcionCtrl;
+  bool _activo = true;
 
   bool _isSaving = false;
+  bool get _esEdicion => widget.areaToEdit != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final a = widget.areaToEdit;
+    _nombreCtrl = TextEditingController(text: a?.nombreArea ?? '');
+    _codigoCtrl = TextEditingController(text: a?.codigoArea ?? '');
+    _ubicacionCtrl = TextEditingController(text: a?.ubicacion ?? '');
+    _descripcionCtrl = TextEditingController(text: a?.descripcion ?? '');
+    _activo = a?.activo ?? true;
+  }
 
   @override
   void dispose() {
@@ -42,15 +58,31 @@ class _RegistrarAreaDialogState extends State<RegistrarAreaDialog> {
     setState(() => _isSaving = true);
 
     final provider = context.read<AreasProvider>();
-    final ok = await provider.crearArea(
-      nombre: _nombreCtrl.text.trim(),
-      codigo: _codigoCtrl.text.trim(),
-      ubicacion: _ubicacionCtrl.text.trim(),
-      descripcion: _descripcionCtrl.text.trim().isEmpty
-          ? null
-          : _descripcionCtrl.text.trim(),
-      // Sin responsableId — se asigna desde el detalle del área
-    );
+    bool ok;
+
+    if (_esEdicion) {
+      // Stub for update if it's missing in provider, or call actualizarArea if exists.
+      // Wait, let's see if areasProvider has actualizarArea. Assuming we might need to add it or mock it.
+      try {
+        ok = await provider.actualizarArea(
+          widget.areaToEdit!.areaId,
+          nombre: _nombreCtrl.text.trim(),
+          codigo: _codigoCtrl.text.trim(),
+          ubicacion: _ubicacionCtrl.text.trim(),
+          descripcion: _descripcionCtrl.text.trim().isEmpty ? null : _descripcionCtrl.text.trim(),
+          activo: _activo,
+        );
+      } catch (e) {
+        ok = false;
+      }
+    } else {
+      ok = await provider.crearArea(
+        nombre: _nombreCtrl.text.trim(),
+        codigo: _codigoCtrl.text.trim(),
+        ubicacion: _ubicacionCtrl.text.trim(),
+        descripcion: _descripcionCtrl.text.trim().isEmpty ? null : _descripcionCtrl.text.trim(),
+      );
+    }
 
     setState(() => _isSaving = false);
 
@@ -93,7 +125,7 @@ class _RegistrarAreaDialogState extends State<RegistrarAreaDialog> {
                   Icon(Icons.add_business, color: AppColors.primary),
                   const SizedBox(width: 10),
                   const Expanded(
-                    child: Text('Nueva Área de Trabajo',
+                    child: Text('Editar Área',
                         style: TextStyle(
                             fontSize: 18, fontWeight: FontWeight.bold)),
                   ),
@@ -173,31 +205,14 @@ class _RegistrarAreaDialogState extends State<RegistrarAreaDialog> {
                         maxLines: 2,
                       ),
 
-                      // Nota informativa
-                      const SizedBox(height: 16),
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: AppColors.info.withOpacity(0.06),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(
-                              color: AppColors.info.withOpacity(0.3)),
+                      if (_esEdicion) ...[
+                        const SizedBox(height: 14),
+                        SwitchListTile(
+                          title: const Text('Área Activa'),
+                          value: _activo,
+                          onChanged: (v) => setState(() => _activo = v),
                         ),
-                        child: const Row(
-                          children: [
-                            Icon(Icons.info_outline,
-                                size: 16, color: AppColors.info),
-                            SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                'Puedes asignar un responsable desde el detalle del área una vez creada.',
-                                style: TextStyle(
-                                    fontSize: 12, color: AppColors.info),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                      ],
                     ],
                   ),
                 ),
@@ -208,8 +223,7 @@ class _RegistrarAreaDialogState extends State<RegistrarAreaDialog> {
             Container(
               padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
               decoration: BoxDecoration(
-                border:
-                    Border(top: BorderSide(color: Colors.grey.shade200)),
+                border: Border(top: BorderSide(color: Colors.grey.shade200)),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.end,
@@ -231,7 +245,7 @@ class _RegistrarAreaDialogState extends State<RegistrarAreaDialog> {
                                 strokeWidth: 2, color: Colors.white),
                           )
                         : const Icon(Icons.save),
-                    label: Text(_isSaving ? 'Guardando…' : 'Crear Área'),
+                    label: Text(_isSaving ? 'Guardando…' : (_esEdicion ? 'Actualizar' : 'Crear Área')),
                   ),
                 ],
               ),

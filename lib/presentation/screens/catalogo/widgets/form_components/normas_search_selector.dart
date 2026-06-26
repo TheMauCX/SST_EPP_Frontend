@@ -42,9 +42,11 @@ class _NormasSearchSelectorState extends State<NormasSearchSelector> {
         final normas = provider.normas;
         if (normas.isEmpty) return const SizedBox.shrink();
 
-        // Filtrar normas que no han sido seleccionadas todavía
+        // Filtrar normas activas que no han sido seleccionadas todavía
+        // (no se ofrecen normas inactivas para asignar a un EPP).
         final normasDisponibles = normas
-            .where((n) => !widget.normasSeleccionadas.contains(n.normaId))
+            .where((n) =>
+                n.activo && !widget.normasSeleccionadas.contains(n.normaId))
             .toList();
 
         final normasSeleccionadasObjects = normas
@@ -71,7 +73,7 @@ class _NormasSearchSelectorState extends State<NormasSearchSelector> {
               displayStringForOption: (n) => n.codigo,
               optionsBuilder: (textEditingValue) {
                 if (textEditingValue.text.isEmpty) {
-                  return const Iterable<NormaModel>.empty();
+                  return normasDisponibles;
                 }
                 return normasDisponibles.where((n) =>
                     n.codigo.toLowerCase().contains(textEditingValue.text.toLowerCase()) ||
@@ -89,6 +91,7 @@ class _NormasSearchSelectorState extends State<NormasSearchSelector> {
                   decoration: const InputDecoration(
                     labelText: 'Buscar norma por código o nombre...',
                     prefixIcon: Icon(Icons.search),
+                    suffixIcon: Icon(Icons.arrow_drop_down),
                     border: OutlineInputBorder(),
                   ),
                   onSubmitted: (String value) {

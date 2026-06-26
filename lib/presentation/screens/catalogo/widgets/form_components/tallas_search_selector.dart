@@ -72,7 +72,7 @@ class _TallasSearchSelectorState extends State<TallasSearchSelector> {
               displayStringForOption: (t) => t.nombre,
               optionsBuilder: (textEditingValue) {
                 if (textEditingValue.text.isEmpty) {
-                  return const Iterable<TallaModel>.empty();
+                  return tallasDisponibles;
                 }
                 return tallasDisponibles.where((t) => t.nombre
                     .toLowerCase()
@@ -91,6 +91,7 @@ class _TallasSearchSelectorState extends State<TallasSearchSelector> {
                   decoration: const InputDecoration(
                     labelText: 'Buscar talla...',
                     prefixIcon: Icon(Icons.search),
+                    suffixIcon: Icon(Icons.arrow_drop_down),
                     border: OutlineInputBorder(),
                   ),
                   onSubmitted: (String value) {

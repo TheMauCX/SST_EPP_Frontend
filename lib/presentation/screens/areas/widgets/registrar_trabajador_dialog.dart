@@ -12,16 +12,17 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/utils/validators.dart';
 import '../../../../data/models/trabajador_model.dart';
 import '../../../providers/trabajador_provider.dart';
+import '../../../providers/areas_provider.dart';
 import '../../../widgets/custom_text_field.dart';
 import '../../../widgets/custom_button.dart';
 
 class RegistrarTrabajadorDialog extends StatefulWidget {
-  final int areaId;
+  final int? areaId; // null = global, no null = desde un área específica
   final TrabajadorModel? trabajadorAEditar; // null = crear, no null = editar
 
   const RegistrarTrabajadorDialog({
     super.key,
-    required this.areaId,
+    this.areaId,
     this.trabajadorAEditar,
   });
 
@@ -40,6 +41,7 @@ class _RegistrarTrabajadorDialogState
   late final TextEditingController _telefonoCtrl;
   late final TextEditingController _emailCtrl;
   DateTime? _fechaIngreso;
+  int? _selectedAreaId;
 
   bool get _esEdicion => widget.trabajadorAEditar != null;
 
@@ -47,6 +49,7 @@ class _RegistrarTrabajadorDialogState
   void initState() {
     super.initState();
     final t = widget.trabajadorAEditar;
+    _selectedAreaId = widget.areaId ?? t?.areaId;
 
     // Si es edición, pre-rellenar con los datos existentes
     _dniCtrl = TextEditingController(text: t?.dni ?? '');
@@ -81,6 +84,13 @@ class _RegistrarTrabajadorDialogState
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
+    if (_selectedAreaId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Debe seleccionar un área.'),
+        backgroundColor: Colors.red,
+      ));
+      return;
+    }
 
     final provider = context.read<TrabajadorProvider>();
     bool ok;
@@ -90,7 +100,7 @@ class _RegistrarTrabajadorDialogState
         id: widget.trabajadorAEditar!.trabajadorId,
         nombres: _nombresCtrl.text.trim(),
         apellidos: _apellidosCtrl.text.trim(),
-        areaId: widget.areaId,
+        areaId: _selectedAreaId!,
         cargo: _cargoCtrl.text.trim(),
         telefono: _telefonoCtrl.text.trim(),
         email: _emailCtrl.text.trim(),
@@ -101,7 +111,7 @@ class _RegistrarTrabajadorDialogState
         dni: _dniCtrl.text.trim(),
         nombres: _nombresCtrl.text.trim(),
         apellidos: _apellidosCtrl.text.trim(),
-        areaId: widget.areaId,
+        areaId: _selectedAreaId!,
         cargo: _cargoCtrl.text.trim(),
         telefono: _telefonoCtrl.text.trim(),
         email: _emailCtrl.text.trim(),
@@ -234,6 +244,34 @@ class _RegistrarTrabajadorDialogState
                   ],
                 ),
                 const SizedBox(height: 16),
+                
+                if (widget.areaId == null) ...[
+                  // Selector de Área si se llamó desde Mantenimiento
+                  Consumer<AreasProvider>(
+                    builder: (_, areasProv, __) {
+                      return DropdownButtonFormField<int>(
+                        value: _selectedAreaId,
+                        decoration: const InputDecoration(
+                          labelText: 'Área Asignada *',
+                          prefixIcon: Icon(Icons.business),
+                        ),
+                        items: areasProv.areas.map((a) {
+                          return DropdownMenuItem<int>(
+                            value: a.areaId,
+                            child: Text(a.nombreArea),
+                          );
+                        }).toList(),
+                        onChanged: (val) {
+                          setState(() {
+                            _selectedAreaId = val;
+                          });
+                        },
+                        validator: (val) => val == null ? 'Seleccione un área' : null,
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                ],
 
                 // Nombres y apellidos
                 Row(children: [
