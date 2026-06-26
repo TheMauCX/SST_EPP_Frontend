@@ -12,11 +12,13 @@
 // ============================================================
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart'; // Para HardwareKeyboard y LogicalKeyboardKey
 import 'package:provider/provider.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:desktop_drop/desktop_drop.dart'; // Para Drag & Drop
-import 'package:pasteboard/pasteboard.dart'; // Para leer imágenes del portapapeles
+
+import 'form_components/image_picker_field.dart';
+import 'form_components/tallas_search_selector.dart';
+import 'form_components/normas_search_selector.dart';
+import 'form_components/ficha_tecnica_section.dart';
 
 import '../../../../data/models/catalogo_epp_model.dart';
 import '../../../../data/models/talla_model.dart';
@@ -152,8 +154,8 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
 
     setState(() => _isSaving = true);
 
-    // Tallas (solo DURADERO)
-    final tallaIds = _tipoUso == 'DURADERO' ? _tallasSeleccionadas : <int>{};
+    // Tallas (ahora independiente del tipo de uso)
+    final tallaIds = _tallasSeleccionadas;
     final tallaProvider = context.read<TallaProvider>();
     final tallas = tallaIds.map((id) {
       final t = tallaProvider.tallas.firstWhere(
@@ -271,7 +273,7 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Center(
-                                  child: _ImagePicker(
+                                  child: ImagePickerField(
                                     sel: _imagenSeleccionada,
                                     url: widget.eppToEdit?.fotoReferencia,
                                     onTap: _seleccionarImagen,
@@ -287,7 +289,7 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
                           : Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                _ImagePicker(
+                                ImagePickerField(
                                   sel: _imagenSeleccionada,
                                   url: widget.eppToEdit?.fotoReferencia,
                                   onTap: _seleccionarImagen,
@@ -364,22 +366,16 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
                       ),
                       const SizedBox(height: 14),
 
-                      // ── Tallas — SOLO para DURADERO ──────────────
-                      AnimatedSize(
-                        duration: const Duration(milliseconds: 250),
-                        curve: Curves.easeInOut,
-                        child: _tipoUso == 'DURADERO'
-                            ? _TallasSection(
-                                tallasSeleccionadas: _tallasSeleccionadas,
-                                onToggle: (id, sel) => setState(() => sel
-                                    ? _tallasSeleccionadas.add(id)
-                                    : _tallasSeleccionadas.remove(id)),
-                              )
-                            : const SizedBox.shrink(),
+                      // ── Tallas ─────────────────────────────────────
+                      TallasSearchSelector(
+                        tallasSeleccionadas: _tallasSeleccionadas,
+                        onToggle: (id, sel) => setState(() => sel
+                            ? _tallasSeleccionadas.add(id)
+                            : _tallasSeleccionadas.remove(id)),
                       ),
 
                       // ── Normas — HU-18 ────────────────────────────
-                      _NormasSection(
+                      NormasSearchSelector(
                         normasSeleccionadas: _normasSeleccionadas,
                         onToggle: (id, sel) => setState(() => sel
                             ? _normasSeleccionadas.add(id)
@@ -401,7 +397,7 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
                       ),
                       ..._camposTecnicos(isMobile),
                       const SizedBox(height: 12),
-                      _FichaTecnicaSection(
+                      FichaTecnicaSection(
                         pdfSeleccionado: _pdfSeleccionado,
                         fichaExistente: widget.eppToEdit?.fichaTecnicaPath,
                         isEdit: isEdit,
@@ -464,7 +460,6 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
           ],
           onChanged: (v) => setState(() {
             _tipoUso = v!;
-            if (_tipoUso == 'CONSUMIBLE') _tallasSeleccionadas.clear();
           }),
         ),
         const SizedBox(height: 10),
@@ -528,141 +523,6 @@ class _CatalogoFormDialogState extends State<CatalogoFormDialog> {
   }
 }
 
-// ── Sección de normas (HU-18) ─────────────────────────────────
-
-class _NormasSection extends StatelessWidget {
-  final Set<int> normasSeleccionadas;
-  final void Function(int id, bool sel) onToggle;
-
-  const _NormasSection({
-    required this.normasSeleccionadas,
-    required this.onToggle,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Consumer<NormaProvider>(
-      builder: (_, provider, __) {
-        if (provider.isLoading) {
-          return const Padding(
-            padding: EdgeInsets.symmetric(vertical: 8),
-            child: Row(children: [
-              SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2)),
-              SizedBox(width: 10),
-              Text('Cargando normas…',
-                  style: TextStyle(color: Colors.grey)),
-            ]),
-          );
-        }
-        if (provider.normas.isEmpty) return const SizedBox.shrink();
-
-        // Agrupar por organismo para mejor UX
-        final Map<String, List<NormaModel>> porOrganismo = {};
-        for (final n in provider.normas) {
-          porOrganismo.putIfAbsent(n.organismo, () => []).add(n);
-        }
-
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _SeccionLabel(
-              icon: Icons.verified_outlined,
-              label: 'Normas aplicables (HU-18)',
-              sublabel: '(selección opcional — múltiple)',
-            ),
-            const SizedBox(height: 8),
-            ...porOrganismo.entries.map((entry) {
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      entry.key,
-                      style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.grey[600],
-                          letterSpacing: 0.5),
-                    ),
-                    const SizedBox(height: 4),
-                    Wrap(
-                      spacing: 7,
-                      runSpacing: 7,
-                      children: entry.value.map((norma) {
-                        final sel = normasSeleccionadas.contains(norma.normaId);
-                        final color = Color(norma.colorValue);
-                        return GestureDetector(
-                          onTap: () => onToggle(norma.normaId, !sel),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 150),
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 6),
-                            decoration: BoxDecoration(
-                              color: sel ? color : Colors.white,
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(
-                                color: sel ? color : Colors.grey.shade300,
-                                width: sel ? 2 : 1,
-                              ),
-                              boxShadow: sel
-                                  ? [BoxShadow(
-                                      color: color.withOpacity(0.3),
-                                      blurRadius: 4)]
-                                  : [],
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (norma.iconoUrl != null)
-                                  Padding(
-                                    padding: const EdgeInsets.only(right: 5),
-                                    child: Image.network(
-                                      norma.iconoUrl!,
-                                      width: 14,
-                                      height: 14,
-                                      errorBuilder: (_, __, ___) =>
-                                          const SizedBox.shrink(),
-                                    ),
-                                  ),
-                                Text(
-                                  norma.codigo,
-                                  style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 12,
-                                      color: sel ? Colors.white : Colors.black87),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                  ],
-                ),
-              );
-            }).toList(),
-            if (normasSeleccionadas.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Text(
-                '${normasSeleccionadas.length} norma(s) seleccionada(s)',
-                style: const TextStyle(
-                    fontSize: 11, color: Colors.blue, fontWeight: FontWeight.w500),
-              ),
-            ],
-            const SizedBox(height: 4),
-          ],
-        );
-      },
-    );
-  }
-}
-
-// ── Sección de label ──────────────────────────────────────────
-
 class _SeccionLabel extends StatelessWidget {
   final IconData icon;
   final String label;
@@ -685,8 +545,6 @@ class _SeccionLabel extends StatelessWidget {
     ]);
   }
 }
-
-// ── Subwidgets reutilizados ───────────────────────────────────
 
 class _Header extends StatelessWidget {
   final bool isEdit;
@@ -758,330 +616,6 @@ class _Footer extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-// =========================================================================
-// AQUÍ ESTÁN LOS CAMBIOS IMPORTANTES (IMAGE PICKER CON D&D y CTRL+V)
-// =========================================================================
-class _ImagePicker extends StatefulWidget {
-  final PlatformFile? sel;
-  final String? url;
-  final VoidCallback onTap;
-  final ValueChanged<PlatformFile> onImagePastedOrDropped;
-
-  const _ImagePicker({
-    required this.sel,
-    required this.url,
-    required this.onTap,
-    required this.onImagePastedOrDropped,
-  });
-
-  @override
-  State<_ImagePicker> createState() => _ImagePickerState();
-}
-
-class _ImagePickerState extends State<_ImagePicker> {
-  bool _isDragging = false;
-  final FocusNode _focusNode = FocusNode();
-
-  @override
-  void dispose() {
-    _focusNode.dispose();
-    super.dispose();
-  }
-
-  Future<void> _pegarDesdePortapapeles() async {
-    try {
-      final bytes = await Pasteboard.image;
-      if (bytes != null) {
-        final platformFile = PlatformFile(
-          name: 'imagen_pegada_${DateTime.now().millisecondsSinceEpoch}.png',
-          size: bytes.length,
-          bytes: bytes,
-        );
-        widget.onImagePastedOrDropped(platformFile);
-      }
-    } catch (e) {
-      debugPrint('Error al leer el portapapeles: $e');
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    Widget content;
-    if (widget.sel != null) {
-      content = ClipRRect(
-          borderRadius: BorderRadius.circular(11),
-          child: Image.memory(widget.sel!.bytes!, fit: BoxFit.cover));
-    } else if (widget.url != null && widget.url!.isNotEmpty) {
-      content = ClipRRect(
-          borderRadius: BorderRadius.circular(11),
-          child: Image.network(widget.url!, fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => const _ImgPlaceholder()));
-    } else {
-      content = const _ImgPlaceholder();
-    }
-
-    return DropTarget(
-      // Efectos visuales cuando se arrastra algo encima
-      onDragEntered: (detail) => setState(() => _isDragging = true),
-      onDragExited: (detail) => setState(() => _isDragging = false),
-      // Evento cuando se suelta el archivo
-      onDragDone: (detail) async {
-        setState(() => _isDragging = false);
-        if (detail.files.isNotEmpty) {
-          final file = detail.files.first;
-          final bytes = await file.readAsBytes();
-          final platformFile = PlatformFile(
-            name: file.name,
-            size: bytes.length,
-            bytes: bytes,
-          );
-          widget.onImagePastedOrDropped(platformFile);
-        }
-      },
-      child: Focus(
-        focusNode: _focusNode,
-        autofocus: true, // Automáticamente pide foco para detectar el teclado
-        onKeyEvent: (node, event) {
-          // Detectar "Ctrl + V" o "Cmd + V"
-          if (event is KeyDownEvent &&
-              event.logicalKey == LogicalKeyboardKey.keyV &&
-              (HardwareKeyboard.instance.isControlPressed ||
-                  HardwareKeyboard.instance.isMetaPressed)) {
-            _pegarDesdePortapapeles();
-            return KeyEventResult.handled;
-          }
-          return KeyEventResult.ignored;
-        },
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          child: GestureDetector(
-            onTap: () {
-              // Asegurar que recuperamos el foco al hacer click en caso
-              // de que el usuario haya hecho click en un campo de texto antes.
-              _focusNode.requestFocus();
-              widget.onTap();
-            },
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              width: 125, // Un poco más ancho para que quepa el nuevo texto
-              height: 125,
-              decoration: BoxDecoration(
-                  color: _isDragging
-                      ? Colors.blue.withOpacity(0.1)
-                      : Colors.grey[100],
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                      color: _isDragging ? Colors.blue : Colors.grey.shade300,
-                      width: _isDragging ? 2.5 : 1.5)),
-              child: content,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ImgPlaceholder extends StatelessWidget {
-  const _ImgPlaceholder();
-  @override
-  Widget build(BuildContext context) => const Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.add_a_photo, color: Colors.grey, size: 28),
-          SizedBox(height: 6),
-          Text(
-            'Clic, suelta o\npega (Ctrl+V)',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.grey, fontSize: 10),
-          ),
-        ],
-      );
-}
-// =========================================================================
-
-class _TallasSection extends StatelessWidget {
-  final Set<int> tallasSeleccionadas;
-  final void Function(int id, bool sel) onToggle;
-
-  const _TallasSection({required this.tallasSeleccionadas, required this.onToggle});
-
-  @override
-  Widget build(BuildContext context) {
-    return Consumer<TallaProvider>(
-      builder: (_, provider, __) {
-        if (provider.isLoading) {
-          return const Padding(
-            padding: EdgeInsets.symmetric(vertical: 8),
-            child: Row(children: [
-              SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2)),
-              SizedBox(width: 10),
-              Text('Cargando tallas…', style: TextStyle(color: Colors.grey)),
-            ]),
-          );
-        }
-        if (provider.tallas.isEmpty) return const SizedBox.shrink();
-
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(children: [
-              Text('Tallas disponibles',
-                  style: Theme.of(context)
-                      .textTheme
-                      .bodyMedium
-                      ?.copyWith(fontWeight: FontWeight.w500)),
-              const SizedBox(width: 6),
-              Text('(deja vacío si no maneja tallas)',
-                  style: TextStyle(fontSize: 11, color: Colors.grey[500])),
-            ]),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 7,
-              runSpacing: 7,
-              children: provider.tallas.map((talla) {
-                final sel = tallasSeleccionadas.contains(talla.tallaId);
-                return FilterChip(
-                  label: Text(talla.nombre,
-                      style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: sel ? FontWeight.bold : FontWeight.normal)),
-                  selected: sel,
-                  onSelected: (v) => onToggle(talla.tallaId, v),
-                  selectedColor: Colors.blue.withOpacity(0.15),
-                  checkmarkColor: Colors.blue,
-                  tooltip: talla.descripcion,
-                  padding: const EdgeInsets.symmetric(horizontal: 2),
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 14),
-          ],
-        );
-      },
-    );
-  }
-}
-
-class _FichaTecnicaSection extends StatelessWidget {
-  final PlatformFile? pdfSeleccionado;
-  final String? fichaExistente;
-  final bool isEdit;
-  final VoidCallback onSeleccionar;
-  final VoidCallback onQuitar;
-
-  const _FichaTecnicaSection({
-    required this.pdfSeleccionado,
-    required this.fichaExistente,
-    required this.isEdit,
-    required this.onSeleccionar,
-    required this.onQuitar,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final tienePdfNuevo = pdfSeleccionado != null;
-    final tienePdfExistente =
-        fichaExistente != null && fichaExistente!.isNotEmpty;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(children: [
-          const Icon(Icons.picture_as_pdf, size: 16, color: Colors.blueGrey),
-          const SizedBox(width: 6),
-          const Text('Ficha técnica PDF',
-              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-          const SizedBox(width: 6),
-          Text('(solo .pdf · máx. 5 MB)',
-              style: TextStyle(fontSize: 11, color: Colors.grey[500])),
-        ]),
-        const SizedBox(height: 8),
-        if (tienePdfNuevo)
-          _PdfTile(
-            label: pdfSeleccionado!.name,
-            esNuevo: true,
-            onAccion: onQuitar,
-            labelAccion: 'Quitar',
-          )
-        else if (tienePdfExistente)
-          _PdfTile(
-            label: 'Ficha cargada — toca para reemplazar',
-            esNuevo: false,
-            onAccion: onSeleccionar,
-            labelAccion: 'Reemplazar',
-          )
-        else
-          InkWell(
-            onTap: onSeleccionar,
-            borderRadius: BorderRadius.circular(8),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-              decoration: BoxDecoration(
-                color: Colors.grey[50],
-                border: Border.all(color: Colors.grey.shade300),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Row(children: [
-                Icon(Icons.upload_file, color: Colors.grey[400], size: 20),
-                const SizedBox(width: 10),
-                Text('Seleccionar archivo PDF…',
-                    style: TextStyle(fontSize: 13, color: Colors.grey[500])),
-              ]),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class _PdfTile extends StatelessWidget {
-  final String label;
-  final bool esNuevo;
-  final VoidCallback onAccion;
-  final String labelAccion;
-
-  const _PdfTile({
-    required this.label,
-    required this.esNuevo,
-    required this.onAccion,
-    required this.labelAccion,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final color = esNuevo ? Colors.green : Colors.blue;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.05),
-        border: Border.all(color: color.withOpacity(0.4)),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(children: [
-        Icon(esNuevo ? Icons.check_circle_outline : Icons.picture_as_pdf,
-            color: color, size: 18),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(label,
-              style: TextStyle(fontSize: 12, color: color),
-              overflow: TextOverflow.ellipsis),
-        ),
-        TextButton(
-          onPressed: onAccion,
-          style: TextButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              foregroundColor: esNuevo ? Colors.red : color),
-          child: Text(labelAccion, style: const TextStyle(fontSize: 12)),
-        ),
-      ]),
     );
   }
 }
