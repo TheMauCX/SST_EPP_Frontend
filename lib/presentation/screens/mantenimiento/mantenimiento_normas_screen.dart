@@ -107,62 +107,75 @@ class _MantenimientoNormasScreenState extends State<MantenimientoNormasScreen> {
   }
 
   Widget _buildHeader() {
+    final isMobile = MediaQuery.of(context).size.width < 700;
+
+    final titulo = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Gestión de Normas',
+          style: TextStyle(
+              fontSize: isMobile ? 20 : 24, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 4),
+        Consumer<NormaProvider>(
+          builder: (_, prov, __) => Text(
+            '${prov.normas.length} normas registradas',
+            style: TextStyle(color: Colors.grey[600], fontSize: 13),
+          ),
+        ),
+      ],
+    );
+
+    final buscador = TextField(
+      decoration: InputDecoration(
+        hintText: 'Buscar norma...',
+        prefixIcon: const Icon(Icons.search),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+        contentPadding:
+            const EdgeInsets.symmetric(vertical: 0, horizontal: 16),
+        isDense: true,
+      ),
+      onChanged: (val) => setState(() => _searchQuery = val),
+    );
+
+    final boton = FilledButton.icon(
+      onPressed: () {
+        showDialog(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => const RegistrarNormaDialog(),
+        );
+      },
+      icon: const Icon(Icons.add),
+      label: Text(isMobile ? 'Nueva' : 'Nueva Norma'),
+      style: FilledButton.styleFrom(
+        backgroundColor: AppColors.primary,
+        padding: EdgeInsets.symmetric(
+            horizontal: isMobile ? 12 : 20, vertical: isMobile ? 12 : 16),
+      ),
+    );
+
     return Container(
-      padding: const EdgeInsets.all(24.0),
+      padding: EdgeInsets.all(isMobile ? 16 : 24),
       color: Colors.white,
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
+      child: isMobile
+          ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Gestión de Normas',
-                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 4),
-                Consumer<NormaProvider>(
-                  builder: (_, prov, __) => Text(
-                    '${prov.normas.length} normas registradas',
-                    style: TextStyle(color: Colors.grey[600]),
-                  ),
-                ),
+                Row(children: [Expanded(child: titulo), boton]),
+                const SizedBox(height: 12),
+                buscador,
+              ],
+            )
+          : Row(
+              children: [
+                Expanded(child: titulo),
+                SizedBox(width: 250, child: buscador),
+                const SizedBox(width: 16),
+                boton,
               ],
             ),
-          ),
-          SizedBox(
-            width: 250,
-            child: TextField(
-              decoration: InputDecoration(
-                hintText: 'Buscar norma...',
-                prefixIcon: const Icon(Icons.search),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                contentPadding:
-                    const EdgeInsets.symmetric(vertical: 0, horizontal: 16),
-              ),
-              onChanged: (val) => setState(() => _searchQuery = val),
-            ),
-          ),
-          const SizedBox(width: 16),
-          FilledButton.icon(
-            onPressed: () {
-              showDialog(
-                context: context,
-                barrierDismissible: false,
-                builder: (_) => const RegistrarNormaDialog(),
-              );
-            },
-            icon: const Icon(Icons.add),
-            label: const Text('Nueva Norma'),
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-            ),
-          ),
-        ],
-      ),
     );
   }
 
@@ -275,16 +288,20 @@ class _MantenimientoNormasScreenState extends State<MantenimientoNormasScreen> {
             side: BorderSide(color: Colors.grey.shade300),
             borderRadius: BorderRadius.circular(12),
           ),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                  minWidth: MediaQuery.of(context).size.width -
-                      (_isSidebarOpen ? 308 : 48)),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  DataTable(
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                        minWidth: MediaQuery.of(context).size.width -
+                            (MediaQuery.of(context).size.width < 700
+                                ? 48
+                                : (_isSidebarOpen ? 308 : 48))),
+                    child: SingleChildScrollView(
+                      child: DataTable(
                     headingTextStyle: const TextStyle(
                       fontWeight: FontWeight.bold,
                       color: Colors.black87,
@@ -331,22 +348,24 @@ class _MantenimientoNormasScreenState extends State<MantenimientoNormasScreen> {
                         ],
                       );
                     }).toList(),
+                      ),
+                    ),
                   ),
-                  PaginationBar(
-                    paginaActual: _paginaActual,
-                    totalPaginas: totalPages,
-                    totalElementos: totalItems,
-                    tamanioPagina: _tamanioPagina,
-                    isLoading: false,
-                    onPaginaCambia: (p) => setState(() => _paginaActual = p),
-                    onTamanioCambia: (t) => setState(() {
-                      _tamanioPagina = t;
-                      _paginaActual = 0;
-                    }),
-                  ),
-                ],
+                ),
               ),
-            ),
+              PaginationBar(
+                paginaActual: _paginaActual,
+                totalPaginas: totalPages,
+                totalElementos: totalItems,
+                tamanioPagina: _tamanioPagina,
+                isLoading: false,
+                onPaginaCambia: (p) => setState(() => _paginaActual = p),
+                onTamanioCambia: (t) => setState(() {
+                  _tamanioPagina = t;
+                  _paginaActual = 0;
+                }),
+              ),
+            ],
           ),
         );
       },
