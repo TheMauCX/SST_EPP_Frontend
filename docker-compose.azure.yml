@@ -1,0 +1,34 @@
+# ============================================================
+# docker-compose.azure.yml — SST EPP Frontend (Staging Azure)
+# Prueba la imagen localmente contra el backend real en Azure.
+# Útil para validar la imagen antes de subir a ACR.
+#
+# Requisitos:
+#   - Crear un archivo .env con las variables (ver .env.example)
+#   - El backend debe estar desplegado en Azure Container Apps
+#
+# Uso:
+#   cp .env.example .env
+#   # Editar .env con la URL real del backend en Azure
+#   docker compose -f docker-compose.azure.yml up -d --build
+#   curl http://localhost:3000/health
+#   # Abrir http://localhost:3000 → debe hablar con el backend Azure
+# ============================================================
+
+services:
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        API_BASE_URL: ${API_BASE_URL}
+    container_name: sst-epp-frontend-azure
+    ports:
+      - "3000:80"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s

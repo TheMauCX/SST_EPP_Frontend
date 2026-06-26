@@ -43,3 +43,9 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Variables de entorno locales (nunca al repo)
+.env
+.env.*
+# Excepto el ejemplo (debe estar en el repo)
+!.env.example

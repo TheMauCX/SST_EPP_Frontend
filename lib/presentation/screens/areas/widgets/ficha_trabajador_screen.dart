@@ -12,6 +12,7 @@ import 'dart:html' as html;
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../../../core/constants/api_constants.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../data/models/reporte_model.dart';
 import '../../../../data/models/trabajador_model.dart';
@@ -40,7 +41,7 @@ class _FichaTrabajadorScreenState extends State<FichaTrabajadorScreen> {
   }
 
   String get _pdfUrl =>
-      'http://localhost:8080/api/v1/reportes/trabajadores/'
+      '${ApiConstants.baseUrl}/reportes/trabajadores/'
       '${widget.trabajador.trabajadorId}/ficha/pdf';
 
   /// Abre el PDF en el visor integrado (iframe del browser).
