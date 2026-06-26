@@ -6,8 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../providers/auth_provider.dart';
-import '../../widgets/custom_text_field.dart';
 import '../../widgets/custom_button.dart';
+
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({Key? key}) : super(key: key);
@@ -24,8 +24,6 @@ class _LoginScreenState extends State<LoginScreen> {
   // FocusNodes para manejar Tab y Enter entre campos
   final _usernameFocus = FocusNode();
   final _passwordFocus = FocusNode();
-
-  bool _rememberMe = false;
 
   @override
   void dispose() {
@@ -65,133 +63,140 @@ class _LoginScreenState extends State<LoginScreen> {
     final isMobile = size.width < 768;
 
     return Scaffold(
-      body: Center(
-        child: SingleChildScrollView(
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: isMobile ? 24 : 0,
-              vertical: 40,
-            ),
-            child: Container(
-              constraints: const BoxConstraints(maxWidth: 480),
-              child: Card(
-                elevation: isMobile ? 0 : 8,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(24)),
-                child: Padding(
-                  padding: const EdgeInsets.all(40),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // Logo y título
-                      Column(children: [
-                        Container(
-                          width: 80, height: 80,
-                          decoration: BoxDecoration(
-                            color: AppColors.primary.withOpacity(0.1),
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(Icons.security,
-                              size: 40, color: AppColors.primary),
-                        ),
-                        const SizedBox(height: 24),
-                        Text('Safety Digital Suite',
-                            style:
-                                Theme.of(context).textTheme.displayMedium,
-                            textAlign: TextAlign.center),
-                        const SizedBox(height: 8),
-                        Text('Gestión de EPPs - UPeU',
-                            style:
-                                Theme.of(context).textTheme.bodyMedium,
-                            textAlign: TextAlign.center),
-                      ]),
-                      const SizedBox(height: 40),
-
-                      // Formulario con soporte de Enter
-                      Form(
-                        key: _formKey,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            // Campo usuario — al presionar Enter pasa al campo de contraseña
-                            _EnterTextField(
-                              controller: _usernameController,
-                              focusNode: _usernameFocus,
-                              nextFocus: _passwordFocus,
-                              label: 'Nombre de Usuario',
-                              hint: 'usuario',
-                              keyboardType: TextInputType.text,
-                              prefixIcon: const Icon(Icons.person_outline),
-                              validator: (value) {
-                                if (value == null || value.isEmpty) {
-                                  return 'Por favor ingresa tu usuario';
-                                }
-                                return null;
-                              },
+      // Fondo degradado con la paleta principal (0xFF003366)
+      body: Container(
+        width: double.infinity,
+        height: double.infinity,
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              AppColors.primaryDark,
+              AppColors.primary,
+              AppColors.primaryLight,
+            ],
+          ),
+        ),
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: isMobile ? 20 : 0,
+                  vertical: 40,
+                ),
+                child: Container(
+                  constraints: const BoxConstraints(maxWidth: 460),
+                  child: Card(
+                    elevation: 16,
+                    shadowColor: Colors.black.withOpacity(0.4),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(28)),
+                    child: Padding(
+                      padding: EdgeInsets.all(isMobile ? 28 : 44),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // ── Logo de la aplicación ──
+                          Column(children: [
+                            Image.asset(
+                              'assets/images/logo.png',
+                              width: 120,
+                              height: 120,
+                              fit: BoxFit.contain,
                             ),
-                            const SizedBox(height: 24),
+                            const SizedBox(height: 20),
+                            Text('Safety Digital Suite',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .displayMedium
+                                    ?.copyWith(
+                                      color: AppColors.primary,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                textAlign: TextAlign.center),
+                            const SizedBox(height: 8),
+                            Text('Gestión de EPPs - UPeU',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodyMedium
+                                    ?.copyWith(color: AppColors.textSecondary),
+                                textAlign: TextAlign.center),
+                          ]),
+                          const SizedBox(height: 40),
 
-                            // Campo contraseña — al presionar Enter ejecuta el login
-                            _EnterPasswordField(
-                              controller: _passwordController,
-                              focusNode: _passwordFocus,
-                              onSubmit: _handleLogin,
-                              label: 'Contraseña',
-                              hint: 'password',
-                              validator: (value) {
-                                if (value == null || value.isEmpty) {
-                                  return 'Por favor ingresa tu contraseña';
-                                }
-                                if (value.length < 6) {
-                                  return 'Mínimo 6 caracteres';
-                                }
-                                return null;
-                              },
-                            ),
-                            const SizedBox(height: 16),
-
-                            Wrap(
-                              alignment: WrapAlignment.spaceBetween,
-                              crossAxisAlignment: WrapCrossAlignment.center,
+                          // Formulario con soporte de Enter
+                          Form(
+                            key: _formKey,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                Row(mainAxisSize: MainAxisSize.min, children: [
-                                  Checkbox(
-                                    value: _rememberMe,
-                                    onChanged: (value) => setState(
-                                        () => _rememberMe = value ?? false),
+                                // Campo usuario — Enter pasa al campo de contraseña
+                                _EnterTextField(
+                                  controller: _usernameController,
+                                  focusNode: _usernameFocus,
+                                  nextFocus: _passwordFocus,
+                                  label: 'Nombre de Usuario',
+                                  hint: 'usuario',
+                                  keyboardType: TextInputType.text,
+                                  prefixIcon:
+                                      const Icon(Icons.person_outline),
+                                  validator: (value) {
+                                    if (value == null || value.isEmpty) {
+                                      return 'Por favor ingresa tu usuario';
+                                    }
+                                    return null;
+                                  },
+                                ),
+                                const SizedBox(height: 20),
+
+                                // Campo contraseña — Enter ejecuta el login
+                                _EnterPasswordField(
+                                  controller: _passwordController,
+                                  focusNode: _passwordFocus,
+                                  onSubmit: _handleLogin,
+                                  label: 'Contraseña',
+                                  hint: 'password',
+                                  validator: (value) {
+                                    if (value == null || value.isEmpty) {
+                                      return 'Por favor ingresa tu contraseña';
+                                    }
+                                    if (value.length < 6) {
+                                      return 'Mínimo 6 caracteres';
+                                    }
+                                    return null;
+                                  },
+                                ),
+                                const SizedBox(height: 32),
+
+                                // Botón de login
+                                Consumer<AuthProvider>(
+                                  builder: (context, authProvider, _) =>
+                                      CustomButton(
+                                    text: 'Iniciar sesión',
+                                    onPressed: _handleLogin,
+                                    isLoading: authProvider.isLoading,
                                   ),
-                                  const Text('Recordarme'),
-                                ]),
-                                TextButton(
-                                  onPressed: () => Navigator.of(context)
-                                      .pushNamed('/forgot-password'),
-                                  child: const Text('¿Olvidaste tu Contraseña?'),
+                                ),
+                                const SizedBox(height: 28),
+
+                                Text(
+                                  'Al iniciar sesión aceptas los Términos de Servicio y la Política de Privacidad.',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodySmall
+                                      ?.copyWith(
+                                          color: AppColors.textSecondary),
+                                  textAlign: TextAlign.center,
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 32),
-
-                            // Botón de login
-                            Consumer<AuthProvider>(
-                              builder: (context, authProvider, _) =>
-                                  CustomButton(
-                                text: 'Iniciar sesión',
-                                onPressed: _handleLogin,
-                                isLoading: authProvider.isLoading,
-                              ),
-                            ),
-                            const SizedBox(height: 32),
-
-                            Text(
-                              'Al iniciar sesión aceptas los Términos de Servicio y la Política de Privacidad.',
-                              style: Theme.of(context).textTheme.bodySmall,
-                              textAlign: TextAlign.center,
-                            ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ),

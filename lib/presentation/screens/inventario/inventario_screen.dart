@@ -30,7 +30,7 @@ class _InventarioScreenState extends State<InventarioScreen> {
 
   String? _filtroProveedor;
   DateTimeRange? _filtroFecha;
-  RangeValues _filtroCostos = const RangeValues(0, 5000);
+  RangeValues? _filtroCostos;  // null = usa el rango dinámico del provider
   bool _isFiltroCostosActivo = false;
   bool _soloConAlertas = false;
 
@@ -43,7 +43,9 @@ class _InventarioScreenState extends State<InventarioScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<InventarioProvider>().fetchAlertasStockBajo();
+      final provider = context.read<InventarioProvider>();
+      provider.fetchAlertasStockBajo();
+      provider.fetchRangoCostos(); // calcula rango real de costos
       _loadData(page: 1);
     });
   }
@@ -63,8 +65,8 @@ class _InventarioScreenState extends State<InventarioScreen> {
       proveedor: _filtroProveedor,
       fechaInicio: _filtroFecha?.start,
       fechaFin: _filtroFecha?.end,
-      costoMin: _isFiltroCostosActivo ? _filtroCostos.start : null,
-      costoMax: _isFiltroCostosActivo ? _filtroCostos.end : null,
+      costoMin: _isFiltroCostosActivo ? _filtroCostos?.start : null,
+      costoMax: _isFiltroCostosActivo ? _filtroCostos?.end : null,
       soloConAlertas: _soloConAlertas,
     );
 
@@ -78,6 +80,12 @@ class _InventarioScreenState extends State<InventarioScreen> {
   }
 
   void _abrirFiltros() {
+    final invProvider = context.read<InventarioProvider>();
+    final rangoMin = invProvider.costoGlobalMin;
+    final rangoMax = invProvider.costoGlobalMax;
+    // El valor actual del filtro: si es null, inicializamos al rango completo
+    final costosActual = _filtroCostos ?? RangeValues(rangoMin, rangoMax);
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -88,9 +96,11 @@ class _InventarioScreenState extends State<InventarioScreen> {
       builder: (context) => FilterSheet(
         proveedorInicial: _filtroProveedor,
         fechaInicial: _filtroFecha,
-        costosInicial: _filtroCostos,
+        costosInicial: costosActual,
         isCostosActivoInicial: _isFiltroCostosActivo,
         soloConAlertasInicial: _soloConAlertas,
+        costoRangoMin: rangoMin,
+        costoRangoMax: rangoMax,
         onAplicar: (proveedor, fechas, costos, isCostosActivo, soloAlertas) {
           setState(() {
             _filtroProveedor =
@@ -319,7 +329,7 @@ class _InventarioScreenState extends State<InventarioScreen> {
                         if (_isFiltroCostosActivo)
                           InputChip(
                             label: Text(
-                              'S/ ${_filtroCostos.start.toInt()} - S/ ${_filtroCostos.end.toInt()}',
+                              'S/ ${_filtroCostos?.start.toInt() ?? 0} - S/ ${_filtroCostos?.end.toInt() ?? 0}',
                             ),
                             onDeleted: () => _removerFiltro('costo'),
                             backgroundColor: Colors.blue[50],

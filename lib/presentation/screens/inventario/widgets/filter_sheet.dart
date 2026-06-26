@@ -8,6 +8,8 @@ class FilterSheet extends StatefulWidget {
   final RangeValues costosInicial;
   final bool isCostosActivoInicial;
   final bool soloConAlertasInicial;
+  final double costoRangoMin;
+  final double costoRangoMax;
   final Function(String?, DateTimeRange?, RangeValues, bool, bool) onAplicar;
 
   const FilterSheet({
@@ -17,6 +19,8 @@ class FilterSheet extends StatefulWidget {
     required this.costosInicial,
     required this.isCostosActivoInicial,
     required this.soloConAlertasInicial,
+    this.costoRangoMin = 0,
+    this.costoRangoMax = 5000,
     required this.onAplicar,
   });
 
@@ -192,26 +196,39 @@ class _FilterSheetState extends State<FilterSheet> {
             ],
           ),
           if (_activarCostos) ...[
+            const SizedBox(height: 4),
             RangeSlider(
               values: _rangoCostos,
-              min: 0,
-              max: 10000,
-              divisions: 100,
+              min: widget.costoRangoMin,
+              max: widget.costoRangoMax,
+              divisions: widget.costoRangoMax > widget.costoRangoMin
+                  ? ((widget.costoRangoMax - widget.costoRangoMin)
+                          .clamp(1, 200)
+                          .toInt())
+                  : 1,
               activeColor: AppColors.primary,
               inactiveColor: Colors.grey[300],
               labels: RangeLabels(
-                'S/ ${_rangoCostos.start.toInt()}',
-                'S/ ${_rangoCostos.end.toInt()}',
+                'S/ ${_rangoCostos.start.toStringAsFixed(0)}',
+                'S/ ${_rangoCostos.end.toStringAsFixed(0)}',
               ),
               onChanged: (values) => setState(() => _rangoCostos = values),
             ),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('S/ ${_rangoCostos.start.toInt()}',
-                    style: const TextStyle(color: Colors.grey)),
-                Text('S/ ${_rangoCostos.end.toInt()}',
-                    style: const TextStyle(color: Colors.grey)),
+                Text(
+                  'S/ ${_rangoCostos.start.toStringAsFixed(0)}',
+                  style: const TextStyle(color: Colors.grey, fontSize: 12),
+                ),
+                Text(
+                  'Rango: S/ ${widget.costoRangoMin.toStringAsFixed(0)} – S/ ${widget.costoRangoMax.toStringAsFixed(0)}',
+                  style: TextStyle(color: Colors.grey[400], fontSize: 11),
+                ),
+                Text(
+                  'S/ ${_rangoCostos.end.toStringAsFixed(0)}',
+                  style: const TextStyle(color: Colors.grey, fontSize: 12),
+                ),
               ],
             ),
           ],
@@ -227,7 +244,9 @@ class _FilterSheetState extends State<FilterSheet> {
                     setState(() {
                       _provCtrl.clear();
                       _rangoFechas = null;
-                      _rangoCostos = const RangeValues(0, 5000);
+                      // Al limpiar, se restaura el rango completo (dinámico)
+                      _rangoCostos = RangeValues(
+                          widget.costoRangoMin, widget.costoRangoMax);
                       _activarCostos = false;
                       _soloAlertas = false;
                     });

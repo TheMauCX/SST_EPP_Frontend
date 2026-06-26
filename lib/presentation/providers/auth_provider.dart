@@ -105,19 +105,6 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  Future<bool> forgotPassword(String email) async {
-    _errorMessage = null;
-    notifyListeners();
-    try {
-      await _authRepository.forgotPassword(email);
-      return true;
-    } catch (e) {
-      _errorMessage = 'Error al enviar email: ${e.toString()}';
-      notifyListeners();
-      return false;
-    }
-  }
-
   void clearMessages() {
     _errorMessage = null;
     _successMessage = null;

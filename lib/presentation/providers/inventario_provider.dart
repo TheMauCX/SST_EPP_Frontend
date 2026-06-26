@@ -34,6 +34,11 @@ class InventarioProvider extends ChangeNotifier {
   int _totalElementosAgrupado = 0;
   final int _tamanioAgrupado = 10;
 
+  // Rango de costos dinámico (calculado del inventario real)
+  double _costoGlobalMin = 0;
+  double _costoGlobalMax = 5000;
+  bool _isRangoCostosListo = false;
+
   // Getters utilizados por InventarioScreen (Sprint 6)
   bool get isLoading => _isLoadingAgrupado;
   String? get error => _errorAgrupado;
@@ -41,6 +46,11 @@ class InventarioProvider extends ChangeNotifier {
   int get currentPage => _paginaAgrupado;
   int get totalPages => _totalPaginasAgrupado;
   int get totalElementos => _totalElementosAgrupado;
+
+  // Getters del rango de costos dinámico
+  double get costoGlobalMin => _costoGlobalMin;
+  double get costoGlobalMax => _costoGlobalMax;
+  bool get isRangoCostosListo => _isRangoCostosListo;
 
   // Alias de compatibilidad (usados por area_detalle_screen y otros)
   bool get isLoadingAgrupado => _isLoadingAgrupado;
@@ -95,6 +105,40 @@ class InventarioProvider extends ChangeNotifier {
   int get totalPaginas => _totalPaginasPlano;
   SortInventario get sort => _sort;
   FilterInventario get filter => _filter;
+
+  // ==================================================
+  // MÉTODOS: RANGO DE COSTOS DINÁMICO
+  // ==================================================
+
+  /// Obtiene todos los EPPs (sin filtro, tamaño grande) y calcula
+  /// el precio mínimo y máximo reales para usar como rango del slider.
+  Future<void> fetchRangoCostos() async {
+    if (_isRangoCostosListo) return; // ya calculado, no repetir
+    try {
+      final resultado = await _repository.getInventarioAgrupadoPaginado(
+        pagina: 0,
+        tamanio: 500, // suficientemente grande para capturar todos los EPPs
+      );
+      final todos = resultado.contenido ?? [];
+      final costos = todos
+          .map((e) => e.costoPromedio)
+          .whereType<double>()
+          .toList();
+      if (costos.isNotEmpty) {
+        _costoGlobalMin = costos.reduce((a, b) => a < b ? a : b);
+        _costoGlobalMax = costos.reduce((a, b) => a > b ? a : b);
+        // Pequeño margen para que el slider no quede en un punto
+        if (_costoGlobalMin == _costoGlobalMax) {
+          _costoGlobalMin = 0;
+          _costoGlobalMax = (_costoGlobalMax * 1.5).ceilToDouble();
+        }
+      }
+      _isRangoCostosListo = true;
+      notifyListeners();
+    } catch (_) {
+      // Si falla, se mantiene el rango por defecto (0 - 5000)
+    }
+  }
 
   // ==================================================
   // MÉTODOS: ALERTAS DE STOCK BAJO

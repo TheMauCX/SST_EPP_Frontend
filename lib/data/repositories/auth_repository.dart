@@ -49,15 +49,6 @@ class AuthRepository {
     }
   }
 
-  /// CORRECCIÓN Sprint 4: se pasa el valor al campo 'usernameOrEmail'
-  Future<void> forgotPassword(String usernameOrEmail) async {
-    final request = ForgotPasswordRequest(usernameOrEmail: usernameOrEmail);
-    await _apiService.post(
-      ApiConstants.forgotPassword,
-      data: request.toJson(),
-    );
-  }
-
   Future<UserModel?> getCurrentUser() async {
     final userDataString = await SecureStorageService.getUserData();
     if (userDataString == null) return null;

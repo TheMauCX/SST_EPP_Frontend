@@ -12,14 +12,3 @@ class AuthRequest {
         'contrasena': contrasena,
       };
 }
-
-/// CORRECCIÓN Sprint 4: el backend espera 'usernameOrEmail', no 'email'
-class ForgotPasswordRequest {
-  final String usernameOrEmail;
-
-  ForgotPasswordRequest({required this.usernameOrEmail});
-
-  Map<String, dynamic> toJson() => {
-        'usernameOrEmail': usernameOrEmail,
-      };
-}

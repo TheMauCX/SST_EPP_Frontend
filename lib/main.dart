@@ -33,7 +33,6 @@ import 'presentation/providers/norma_provider.dart'; // Sprint 5
 
 // Screens
 import 'presentation/screens/auth/login_screen.dart';
-import 'presentation/screens/auth/forgot_password_screen.dart';
 import 'presentation/screens/home/home_screen.dart';
 import 'presentation/screens/inventario/inventario_screen.dart';
 import 'presentation/screens/inventario/actualizar_inventario_screen.dart';
@@ -116,14 +115,12 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return Consumer<AuthProvider>(
       builder: (context, authProvider, _) => MaterialApp(
-        title: 'SST EPP App',
+        title: 'Safety Digital Suite',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.lightTheme,
         home: const AuthWrapper(),
         onGenerateRoute: (settings) {
-          if (!authProvider.isAuthenticated &&
-              settings.name != '/' &&
-              settings.name != '/forgot-password') {
+          if (!authProvider.isAuthenticated && settings.name != '/') {
             return MaterialPageRoute(
               builder: (_) => const LoginScreen(),
             );
@@ -132,10 +129,6 @@ class MyApp extends StatelessWidget {
           switch (settings.name) {
             case '/':
               return MaterialPageRoute(builder: (_) => const AuthWrapper());
-
-            case '/forgot-password':
-              return MaterialPageRoute(
-                  builder: (_) => const ForgotPasswordScreen());
 
             case '/home':
               return MaterialPageRoute(builder: (_) => const HomeScreen());

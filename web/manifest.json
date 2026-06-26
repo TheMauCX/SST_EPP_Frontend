@@ -1,11 +1,11 @@
 {
-    "name": "sst_epp_web",
-    "short_name": "sst_epp_web",
+    "name": "Safety Digital Suite",
+    "short_name": "Safety Digital",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "Gestión de EPPs - UPeU",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
