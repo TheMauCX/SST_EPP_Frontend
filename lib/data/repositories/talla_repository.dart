@@ -20,4 +20,16 @@ class TallaRepository {
         .map((j) => TallaModel.fromJson(j as Map<String, dynamic>))
         .toList();
   }
+
+  /// Actualiza una talla existente.
+  /// PUT /api/v1/tallas/{id}
+  Future<TallaModel> actualizarTalla(
+      int id, Map<String, dynamic> data) async {
+    try {
+      final response = await _api.put('/tallas/$id', data: data);
+      return TallaModel.fromJson(response.data as Map<String, dynamic>);
+    } catch (e) {
+      throw Exception('Error al actualizar talla: ${e.toString()}');
+    }
+  }
 }

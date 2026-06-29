@@ -18,6 +18,22 @@ class AreasRepository {
     }
   }
 
+  // GET /api/v1/areas  (paginado: incluye áreas activas e inactivas)
+  Future<List<AreaModel>> obtenerTodasAreas() async {
+    try {
+      final response = await _apiService.get(
+        '/areas',
+        queryParameters: {'page': 0, 'size': 1000},
+      );
+      final data = response.data;
+      final List<dynamic> content =
+          data is Map ? (data['content'] as List? ?? []) : (data as List);
+      return content.map((json) => AreaModel.fromJson(json)).toList();
+    } catch (e) {
+      throw Exception('Error al cargar áreas: ${e.toString()}');
+    }
+  }
+
   // GET /api/v1/areas/{id}
   Future<AreaModel> obtenerAreaPorId(int areaId) async {
     try {
@@ -79,6 +95,16 @@ class AreasRepository {
       return AreaModel.fromJson(response.data);
     } catch (e) {
       throw Exception('Error al crear área: ${e.toString()}');
+    }
+  }
+
+  // PUT /api/v1/areas/{id}
+  Future<AreaModel> actualizarArea(int areaId, Map<String, dynamic> areaData) async {
+    try {
+      final response = await _apiService.put('/areas/$areaId', data: areaData);
+      return AreaModel.fromJson(response.data);
+    } catch (e) {
+      throw Exception('Error al actualizar área: ${e.toString()}');
     }
   }
 

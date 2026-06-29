@@ -184,8 +184,18 @@ class _PdfViewerDialogState extends State<PdfViewerDialog> {
                         canShowScrollHead: false,
                         canShowScrollStatus: false,
                         onDocumentLoadFailed: (details) {
-                          // Error de lectura interno (ej. PDF corrupto)
-                          setState(() {});
+                          // Schedule a setState after the current frame to show the error
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            if (mounted) {
+                              setState(() {
+                                _pdfFuture = Future.error(
+                                  'El visor no pudo cargar el documento.\n'
+                                  'Error: ${details.error}\n'
+                                  'Descripción: ${details.description}',
+                                );
+                              });
+                            }
+                          });
                         },
                       );
                     }

@@ -1,0 +1,31 @@
+# ============================================================
+# docker-compose.yml — SST EPP Frontend (Desarrollo Local)
+# Levanta el frontend apuntando al backend local en puerto 8080.
+#
+# Uso:
+#   docker compose up -d --build   # primera vez
+#   docker compose up -d           # siguientes veces (si no cambió código)
+#   docker compose logs -f         # ver logs de Nginx
+#   docker compose down            # apagar
+#
+# Abre: http://localhost:3000
+# ============================================================
+
+services:
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        # Backend local (el backend debe estar corriendo en tu máquina)
+        API_BASE_URL: http://localhost:8080/api/v1
+    container_name: sst-epp-frontend
+    ports:
+      - "3000:80"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s

@@ -10,7 +10,7 @@ import '../../data/models/area_model.dart';
 import '../../data/models/trabajador_model.dart';
 import '../../data/repositories/areas_repository.dart';
 import '../../data/services/api_service.dart';
-import '../screens/areas/area_detalle_screen.dart'
+import '../../../data/models/inventario_area_agrupado_model.dart'
     show
         InventarioAreaAgrupadoModel,
         InventarioAreaAgrupadoPaginado;
@@ -94,6 +94,22 @@ class AreasProvider extends ChangeNotifier {
     }
   }
 
+  /// Carga TODAS las áreas (activas e inactivas). Pensado para el módulo
+  /// de mantenimiento, donde un área desactivada debe seguir visible.
+  Future<void> cargarTodasAreas() async {
+    try {
+      _isLoading = true;
+      _errorMessage = null;
+      notifyListeners();
+      _areas = await _repository.obtenerTodasAreas();
+    } catch (e) {
+      _errorMessage = _extractErrorMessage(e.toString());
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
   // ── Seleccionar área ──────────────────────────────────────
 
   Future<void> seleccionarArea(int areaId) async {
@@ -143,6 +159,52 @@ class AreasProvider extends ChangeNotifier {
       final nueva = await _repository.crearArea(areaData);
       _areas.add(nueva);
       _successMessage = 'Área "${nueva.nombreArea}" creada exitosamente';
+      return true;
+    } catch (e) {
+      _errorMessage = _extractErrorMessage(e.toString());
+      return false;
+    } finally {
+      _isProcessing = false;
+      notifyListeners();
+    }
+  }
+
+  // ── Actualizar área (sin responsable) ──────────────────────────
+
+  Future<bool> actualizarArea(
+    int id, {
+    required String nombre,
+    required String codigo,
+    required String ubicacion,
+    String? descripcion,
+    bool activo = true,
+  }) async {
+    try {
+      _isProcessing = true;
+      _errorMessage = null;
+      _successMessage = null;
+      notifyListeners();
+
+      final areaData = <String, dynamic>{
+        'nombreArea': nombre,
+        'codigoArea': codigo,
+        'ubicacion': ubicacion,
+        if (descripcion != null && descripcion.isNotEmpty)
+          'descripcion': descripcion,
+        'activo': activo,
+      };
+
+      final modificada = await _repository.actualizarArea(id, areaData);
+      
+      final index = _areas.indexWhere((a) => a.areaId == id);
+      if (index != -1) {
+        _areas[index] = modificada;
+      }
+      if (_areaSeleccionada?.areaId == id) {
+        _areaSeleccionada = modificada;
+      }
+
+      _successMessage = 'Área "${modificada.nombreArea}" actualizada exitosamente';
       return true;
     } catch (e) {
       _errorMessage = _extractErrorMessage(e.toString());

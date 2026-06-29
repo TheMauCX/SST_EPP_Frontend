@@ -1,11 +1,5 @@
 // ============================================================
 // registrar_compra_screen.dart  —  Sprint 6
-// CAMBIO: se corrige el layout de la sección de factura.
-//   Los campos proveedor, N° factura y fecha ahora están en
-//   un Column bien estructurado con Wrap para responsive,
-//   evitando que queden "chuecos" en pantallas pequeñas.
-//   Se usa padding consistente y se eliminan anchos fijos
-//   que causaban desbordamientos.
 // ============================================================
 
 import 'package:flutter/material.dart';
@@ -16,6 +10,11 @@ import '../../../data/models/compra_model.dart';
 import '../../providers/catalogo_provider.dart';
 import '../../providers/compra_provider.dart';
 import '../../widgets/custom_text_field.dart';
+import 'widgets/selector_talla.dart';
+import 'widgets/carrito_item.dart';
+import 'widgets/seccion_card.dart';
+import 'widgets/archivo_tile.dart';
+import 'widgets/totales_bar.dart';
 
 class RegistrarCompraScreen extends StatefulWidget {
   const RegistrarCompraScreen({super.key});
@@ -234,7 +233,7 @@ class _RegistrarCompraScreenState extends State<RegistrarCompraScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // ── 1. Datos de la factura ────────────────────────
-                  _SeccionCard(
+                  SeccionCard(
                     icon: Icons.receipt_long,
                     titulo: '1. Datos de la factura',
                     child: Form(
@@ -304,7 +303,7 @@ class _RegistrarCompraScreenState extends State<RegistrarCompraScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Expanded(
-                                child: _ArchivoTile(
+                                child: ArchivoTile(
                                   label: 'Factura',
                                   requerido: true,
                                   archivo: _facturaArchivo,
@@ -317,7 +316,7 @@ class _RegistrarCompraScreenState extends State<RegistrarCompraScreen> {
                               ),
                               const SizedBox(width: 14),
                               Expanded(
-                                child: _ArchivoTile(
+                                child: ArchivoTile(
                                   label: 'Cotización',
                                   requerido: false,
                                   archivo: _cotizacionArchivo,
@@ -337,7 +336,7 @@ class _RegistrarCompraScreenState extends State<RegistrarCompraScreen> {
                   const SizedBox(height: 16),
 
                   // ── 2. Agregar EPPs ───────────────────────────────
-                  _SeccionCard(
+                  SeccionCard(
                     icon: Icons.add_box_outlined,
                     titulo: '2. Agregar EPPs a la compra',
                     child: Form(
@@ -432,7 +431,7 @@ class _RegistrarCompraScreenState extends State<RegistrarCompraScreen> {
                                     ? Padding(
                                         padding:
                                             const EdgeInsets.only(top: 14),
-                                        child: _SelectorTalla(
+                                        child: SelectorTalla(
                                           tallas: _tallasDelEpp,
                                           tallaSeleccionada: _tallaSel,
                                           onSeleccionar: (t) =>
@@ -475,7 +474,7 @@ class _RegistrarCompraScreenState extends State<RegistrarCompraScreen> {
                     ..._carrito.asMap().entries.map((entry) {
                       final i = entry.key;
                       final item = entry.value;
-                      return _CarritoItem(
+                      return CarritoItem(
                         item: item,
                         onEliminar: () =>
                             setState(() => _carrito.removeAt(i)),
@@ -504,7 +503,7 @@ class _RegistrarCompraScreenState extends State<RegistrarCompraScreen> {
           ),
 
           // ── Barra de totales ──────────────────────────────────
-          _TotalesBar(
+          TotalesBar(
             compra: _carrito.isNotEmpty ? _compraActual : null,
             puedeRegistrar: _puedeRegistrar,
             facturaSubida: _facturaArchivo != null,
@@ -514,423 +513,4 @@ class _RegistrarCompraScreenState extends State<RegistrarCompraScreen> {
       ),
     );
   }
-}
-
-// ── Selector de talla ─────────────────────────────────────────
-
-class _SelectorTalla extends StatelessWidget {
-  final List<CatalogoTalla> tallas;
-  final CatalogoTalla? tallaSeleccionada;
-  final ValueChanged<CatalogoTalla?> onSeleccionar;
-
-  const _SelectorTalla({
-    required this.tallas,
-    required this.tallaSeleccionada,
-    required this.onSeleccionar,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final ordenadas = [...tallas]
-      ..sort((a, b) => (a.ordenVisualizacion ?? 99)
-          .compareTo(b.ordenVisualizacion ?? 99));
-
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.indigo.withOpacity(0.04),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: tallaSeleccionada == null
-              ? Colors.red.withOpacity(0.4)
-              : Colors.indigo.withOpacity(0.3),
-          width: 1.5,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(children: [
-            const Icon(Icons.straighten_outlined,
-                size: 16, color: Colors.indigo),
-            const SizedBox(width: 6),
-            const Text('Talla *',
-                style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 13,
-                    color: Colors.indigo)),
-            const SizedBox(width: 6),
-            if (tallaSeleccionada == null)
-              const Text('(obligatorio)',
-                  style: TextStyle(fontSize: 11, color: Colors.red))
-            else
-              Text('— ${tallaSeleccionada!.nombre} ✓',
-                  style: const TextStyle(
-                      fontSize: 11,
-                      color: Colors.green,
-                      fontWeight: FontWeight.w500)),
-          ]),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8, runSpacing: 8,
-            children: ordenadas.map((talla) {
-              final sel = tallaSeleccionada?.tallaId == talla.tallaId;
-              return GestureDetector(
-                onTap: () => onSeleccionar(sel ? null : talla),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 14, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: sel ? Colors.indigo : Colors.white,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: sel ? Colors.indigo : Colors.grey.shade300,
-                      width: sel ? 2 : 1,
-                    ),
-                  ),
-                  child: Text(
-                    talla.nombre,
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
-                      color: sel ? Colors.white : Colors.black87,
-                    ),
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ── Carrito item ──────────────────────────────────────────────
-
-class _CarritoItem extends StatelessWidget {
-  final DetalleCompraRequestDTO item;
-  final VoidCallback onEliminar;
-
-  const _CarritoItem({required this.item, required this.onEliminar});
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Row(children: [
-          Container(
-            width: 44, height: 44,
-            decoration: BoxDecoration(
-              color: Colors.blue[50],
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Center(
-              child: Text('${item.cantidad}',
-                  style: TextStyle(
-                      color: Colors.blue[800],
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16)),
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(item.nombreEppReferencia,
-                    style: const TextStyle(
-                        fontWeight: FontWeight.bold, fontSize: 14)),
-                const SizedBox(height: 4),
-                Wrap(spacing: 10, runSpacing: 4, children: [
-                  if (item.tallaNombre != null)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: Colors.indigo.withOpacity(0.08),
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(
-                            color: Colors.indigo.withOpacity(0.35)),
-                      ),
-                      child: Text('Talla ${item.tallaNombre}',
-                          style: const TextStyle(
-                              fontSize: 11,
-                              color: Colors.indigo,
-                              fontWeight: FontWeight.bold)),
-                    ),
-                  Text(
-                      'S/. ${item.precioUnitario.toStringAsFixed(2)} c/u',
-                      style: TextStyle(
-                          color: Colors.grey[600], fontSize: 12)),
-                  Text(
-                      'Subtotal: S/. ${item.subtotalItem.toStringAsFixed(2)}',
-                      style: const TextStyle(
-                          fontWeight: FontWeight.w600, fontSize: 12)),
-                ]),
-              ],
-            ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.delete_outline, color: Colors.red),
-            onPressed: onEliminar,
-            tooltip: 'Quitar',
-          ),
-        ]),
-      ),
-    );
-  }
-}
-
-// ── Sección card ──────────────────────────────────────────────
-
-class _SeccionCard extends StatelessWidget {
-  final IconData icon;
-  final String titulo;
-  final Widget child;
-
-  const _SeccionCard(
-      {required this.icon, required this.titulo, required this.child});
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      elevation: 2,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(children: [
-              Icon(icon, color: Colors.blue[800], size: 20),
-              const SizedBox(width: 8),
-              Text(titulo,
-                  style: const TextStyle(
-                      fontWeight: FontWeight.bold, fontSize: 15)),
-            ]),
-            const SizedBox(height: 16),
-            child,
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ── Tile de archivo ───────────────────────────────────────────
-
-class _ArchivoTile extends StatelessWidget {
-  final String label;
-  final bool requerido;
-  final PlatformFile? archivo;
-  final String hint;
-  final VoidCallback onTap;
-  final VoidCallback onQuitar;
-
-  const _ArchivoTile({
-    required this.label,
-    required this.requerido,
-    required this.archivo,
-    required this.hint,
-    required this.onTap,
-    required this.onQuitar,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final subido = archivo != null;
-    final borderColor = requerido && !subido
-        ? Colors.red.shade300
-        : subido
-            ? Colors.green.shade400
-            : Colors.grey.shade300;
-    final bgColor = subido
-        ? Colors.green.withOpacity(0.05)
-        : requerido
-            ? Colors.red.withOpacity(0.03)
-            : Colors.grey[50]!;
-
-    return InkWell(
-      onTap: subido ? null : onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-        decoration: BoxDecoration(
-          color: bgColor,
-          border: Border.all(color: borderColor, width: 1.5),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Row(children: [
-          Icon(
-            subido ? Icons.check_circle : Icons.upload_file,
-            color: subido
-                ? Colors.green
-                : (requerido ? Colors.red : Colors.grey),
-            size: 22,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(children: [
-                  Text(label,
-                      style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color:
-                              subido ? Colors.green[700] : Colors.black87)),
-                  if (requerido) ...[
-                    const SizedBox(width: 3),
-                    const Text('*',
-                        style: TextStyle(
-                            color: Colors.red, fontWeight: FontWeight.bold)),
-                  ],
-                ]),
-                Text(
-                  subido ? archivo!.name : hint,
-                  style: TextStyle(
-                      fontSize: 11,
-                      color: subido ? Colors.green[600] : Colors.grey[500]),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
-          ),
-          if (subido)
-            IconButton(
-              icon: const Icon(Icons.close, size: 16),
-              onPressed: onQuitar,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(),
-              color: Colors.grey,
-            )
-          else
-            TextButton(
-              onPressed: onTap,
-              style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-              child: const Text('Subir', style: TextStyle(fontSize: 12)),
-            ),
-        ]),
-      ),
-    );
-  }
-}
-
-// ── Barra de totales ──────────────────────────────────────────
-
-class _TotalesBar extends StatelessWidget {
-  final CompraRequestDTO? compra;
-  final bool puedeRegistrar;
-  final bool facturaSubida;
-  final VoidCallback onRegistrar;
-
-  const _TotalesBar({
-    required this.compra,
-    required this.puedeRegistrar,
-    required this.facturaSubida,
-    required this.onRegistrar,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final total = compra?.montoTotal ?? 0.0;
-    final subtotal = compra?.subtotal ?? 0.0;
-    final igv = compra?.igv ?? 0.0;
-
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        boxShadow: [
-          BoxShadow(
-              color: Colors.black12,
-              blurRadius: 8,
-              offset: Offset(0, -4))
-        ],
-      ),
-      child: Row(children: [
-        Expanded(
-          child: Wrap(spacing: 20, runSpacing: 4, children: [
-            _Monto('Subtotal (sin IGV)',
-                'S/. ${subtotal.toStringAsFixed(2)}',
-                color: Colors.grey[700]!),
-            _Monto(
-                'IGV (18%)', 'S/. ${igv.toStringAsFixed(2)}',
-                color: Colors.orange[700]!),
-            _Monto('Total', 'S/. ${total.toStringAsFixed(2)}',
-                color: Colors.blue[800]!,
-                bold: true,
-                large: true),
-          ]),
-        ),
-        const SizedBox(width: 16),
-        Consumer<CompraProvider>(
-          builder: (_, p, __) => Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (!puedeRegistrar && !p.isLoading)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Text(
-                    !facturaSubida
-                        ? 'Adjunta la factura primero'
-                        : 'Agrega al menos un EPP',
-                    style: const TextStyle(color: Colors.red, fontSize: 11),
-                  ),
-                ),
-              SizedBox(
-                width: 200, height: 46,
-                child: ElevatedButton(
-                  onPressed:
-                      (p.isLoading || !puedeRegistrar) ? null : onRegistrar,
-                  style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.blue),
-                  child: Text(
-                    p.isLoading ? 'Procesando…' : 'Finalizar e Ingresar',
-                    style: const TextStyle(color: Colors.white),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ]),
-    );
-  }
-}
-
-class _Monto extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color color;
-  final bool bold;
-  final bool large;
-
-  const _Monto(this.label, this.value,
-      {required this.color, this.bold = false, this.large = false});
-
-  @override
-  Widget build(BuildContext context) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(label,
-              style: TextStyle(color: Colors.grey[500], fontSize: 11)),
-          Text(value,
-              style: TextStyle(
-                  color: color,
-                  fontSize: large ? 20 : 14,
-                  fontWeight: bold ? FontWeight.bold : FontWeight.normal)),
-        ],
-      );
 }

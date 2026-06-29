@@ -1,0 +1,40 @@
+# ============================================================
+# .dockerignore — SST EPP Frontend (Flutter Web)
+# Excluye del contexto de build Docker lo que no es necesario
+# para compilar Flutter Web. Reduce el tamaño del contexto y
+# evita invalidar el cache de capas innecesariamente.
+# ============================================================
+
+# Build artifacts (se generan dentro del contenedor)
+build/
+.dart_tool/
+.pub-cache/
+.pub/
+
+# Control de versiones
+.git/
+.gitignore
+
+# Plataformas nativas (solo necesitamos web/)
+android/
+ios/
+linux/
+macos/
+windows/
+
+# Logs y archivos temporales
+*.log
+flutter_*.log
+
+# IDEs
+.idea/
+.vscode/
+*.iml
+
+# Variables de entorno locales (nunca al contexto Docker)
+.env
+.env.*
+
+# Test artifacts
+coverage/
+test/

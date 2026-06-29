@@ -4,16 +4,20 @@
 // ============================================================
 
 class ApiConstants {
-  // Base URL web/local
-  static const String baseUrl = 'http://localhost:8081/api/v1';
-  // Para emulador Android descomentar:
+  // Base URL — configurable en build time vía --dart-define=API_BASE_URL=<url>
+  // En Azure: flutter build web --dart-define=API_BASE_URL=https://sst-epp-backend.purpledesert-0394e699.brazilsouth.azurecontainerapps.io/api/v1
+  // En desarrollo local: valor por defecto http://localhost:8080/api/v1
+  static const String baseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'http://localhost:8081/api/v1',
+  );
+  // Para emulador Android descomentar (sobreescribe con --dart-define):
   // static const String baseUrl = 'http://10.0.2.2:8080/api/v1';
 
   // ── Auth ──────────────────────────────────────────────────
   static const String login = '/auth/login';
   static const String refresh = '/auth/refresh';
   static const String logout = '/auth/logout';
-  static const String forgotPassword = '/auth/forgot-password';
   static const String resetPassword = '/auth/reset-password';
 
   // ── Catálogo EPP ─────────────────────────────────────────

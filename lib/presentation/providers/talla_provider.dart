@@ -41,4 +41,48 @@ class TallaProvider extends ChangeNotifier {
     _tallas = [];
     await cargarTallas();
   }
+
+  bool _isProcessing = false;
+  String? _successMessage;
+
+  bool get isProcessing => _isProcessing;
+  String? get successMessage => _successMessage;
+
+  Future<bool> crearTalla({required String nombre, int? orden}) async {
+    // Endpoint de crear aún no implementado en backend
+    await Future.delayed(const Duration(milliseconds: 300));
+    return false;
+  }
+
+  Future<bool> actualizarTalla(
+      {required int id, required String nombre, int? orden}) async {
+    try {
+      _isProcessing = true;
+      _errorMessage = null;
+      _successMessage = null;
+      notifyListeners();
+
+      final data = <String, dynamic>{
+        'nombre': nombre,
+        if (orden != null) 'ordenVisualizacion': orden,
+      };
+
+      final tallaActualizada = await _repository.actualizarTalla(id, data);
+
+      // Actualizar localmente sin necesidad de re-fetch
+      final index = _tallas.indexWhere((t) => t.tallaId == id);
+      if (index != -1) {
+        _tallas[index] = tallaActualizada;
+      }
+
+      _successMessage = 'Talla "${tallaActualizada.nombre}" actualizada';
+      return true;
+    } catch (e) {
+      _errorMessage = e.toString().replaceAll('Exception: ', '');
+      return false;
+    } finally {
+      _isProcessing = false;
+      notifyListeners();
+    }
+  }
 }

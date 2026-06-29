@@ -33,7 +33,6 @@ import 'presentation/providers/norma_provider.dart'; // Sprint 5
 
 // Screens
 import 'presentation/screens/auth/login_screen.dart';
-import 'presentation/screens/auth/forgot_password_screen.dart';
 import 'presentation/screens/home/home_screen.dart';
 import 'presentation/screens/inventario/inventario_screen.dart';
 import 'presentation/screens/inventario/actualizar_inventario_screen.dart';
@@ -44,6 +43,8 @@ import 'presentation/screens/entregas/registrar_entrega_screen.dart';
 import 'presentation/screens/areas/widgets/ficha_trabajador_screen.dart';
 import 'presentation/screens/catalogo/catalogo_screen.dart';
 import 'presentation/screens/dashboard/dashboard_screen.dart';
+import 'presentation/screens/mantenimiento/mantenimiento_screen.dart';
+// Sub-módulos de mantenimiento integrados en mantenimiento_screen.dart
 
 // Models
 import 'data/models/inventario_central_model.dart';
@@ -116,14 +117,12 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return Consumer<AuthProvider>(
       builder: (context, authProvider, _) => MaterialApp(
-        title: 'SST EPP App',
+        title: 'Safety Digital Suite',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.lightTheme,
         home: const AuthWrapper(),
         onGenerateRoute: (settings) {
-          if (!authProvider.isAuthenticated &&
-              settings.name != '/' &&
-              settings.name != '/forgot-password') {
+          if (!authProvider.isAuthenticated && settings.name != '/') {
             return MaterialPageRoute(
               builder: (_) => const LoginScreen(),
             );
@@ -132,10 +131,6 @@ class MyApp extends StatelessWidget {
           switch (settings.name) {
             case '/':
               return MaterialPageRoute(builder: (_) => const AuthWrapper());
-
-            case '/forgot-password':
-              return MaterialPageRoute(
-                  builder: (_) => const ForgotPasswordScreen());
 
             case '/home':
               return MaterialPageRoute(builder: (_) => const HomeScreen());
@@ -180,6 +175,12 @@ class MyApp extends StatelessWidget {
             case '/dashboard':
               return MaterialPageRoute(
                   builder: (_) => const DashboardScreen());
+
+            case '/mantenimiento':
+              return MaterialPageRoute(
+                  builder: (_) => const MantenimientoScreen());
+
+            // Sub-módulos de mantenimiento manejados internamente en MantenimientoScreen
 
             default:
               return MaterialPageRoute(builder: (_) => const LoginScreen());

@@ -36,6 +36,27 @@ class NormaModel {
         activo: json['activo'] ?? true,
       );
 
+  NormaModel copyWith({
+    int? normaId,
+    String? codigo,
+    String? nombreCorto,
+    String? descripcion,
+    String? organismo,
+    String? categoria,
+    String? iconoUrl,
+    bool? activo,
+  }) =>
+      NormaModel(
+        normaId: normaId ?? this.normaId,
+        codigo: codigo ?? this.codigo,
+        nombreCorto: nombreCorto ?? this.nombreCorto,
+        descripcion: descripcion ?? this.descripcion,
+        organismo: organismo ?? this.organismo,
+        categoria: categoria ?? this.categoria,
+        iconoUrl: iconoUrl ?? this.iconoUrl,
+        activo: activo ?? this.activo,
+      );
+
   /// Etiqueta para mostrar en chips: "ANSI Z89.1"
   String get etiqueta => codigo.isNotEmpty ? codigo : nombreCorto;
 
