@@ -6,7 +6,7 @@
 #
 # Build para Azure:
 #   docker build \
-#     --build-arg API_BASE_URL=https://sst-epp-backend.purpledesert-0394e699.brazilsouth.azurecontainerapps.io/api/v1 \
+#     --build-arg API_BASE_URL=https://<tu-backend>.azurecontainerapps.io/api/v1 \
 #     -t <acr>.azurecr.io/sst-epp-frontend:latest .
 # ============================================================
 

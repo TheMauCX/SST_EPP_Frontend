@@ -5,7 +5,7 @@
 
 class ApiConstants {
   // Base URL — configurable en build time vía --dart-define=API_BASE_URL=<url>
-  // En Azure: flutter build web --dart-define=API_BASE_URL=https://sst-epp-backend.purpledesert-0394e699.brazilsouth.azurecontainerapps.io/api/v1
+  // En Azure: flutter build web --dart-define=API_BASE_URL=https://<tu-backend>.azurecontainerapps.io/api/v1
   // En desarrollo local: valor por defecto http://localhost:8080/api/v1
   static const String baseUrl = String.fromEnvironment(
     'API_BASE_URL',
